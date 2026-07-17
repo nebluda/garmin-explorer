@@ -28,7 +28,8 @@ FAKE_NAMES = [
 
 # Activity types distribution (weighted)
 ACTIVITY_TYPES = [
-    ("running", 0.6),
+    ("running", 0.5),
+    ("trail_running", 0.1),
     ("cycling", 0.2),
     ("walking", 0.1),
     ("swimming", 0.05),
@@ -62,6 +63,9 @@ def generate_fake_activity(
     if activity_type == "running":
         distance_km = random.uniform(3.0, 21.0)  # 3-21km
         pace_min_per_km = random.uniform(4.5, 6.5)  # 4:30-6:30 min/km
+    elif activity_type == "trail_running":
+        distance_km = random.uniform(5.0, 25.0)
+        pace_min_per_km = random.uniform(5.5, 8.0)  # slower on trails
     elif activity_type == "cycling":
         distance_km = random.uniform(15.0, 80.0)  # 15-80km
         pace_min_per_km = random.uniform(1.5, 2.5)  # faster pace
@@ -83,6 +87,8 @@ def generate_fake_activity(
     # Generate realistic elevation gain based on activity type
     if activity_type == "running":
         elevation_gain = random.uniform(0, 150)  # 0-150m for runs
+    elif activity_type == "trail_running":
+        elevation_gain = random.uniform(100, 600)  # hilly trails
     elif activity_type == "cycling":
         elevation_gain = random.uniform(50, 500)  # More elevation for cycling
     elif activity_type == "hiking":
@@ -93,15 +99,15 @@ def generate_fake_activity(
         elevation_gain = 0  # No elevation in pool
 
     # Generate steps (roughly 1300-1500 steps/km for running/walking)
-    if activity_type in ["running", "walking", "hiking"]:
+    if activity_type in ["running", "trail_running", "walking", "hiking"]:
         steps_per_km = random.uniform(1300, 1500)
         steps = int(distance_km * steps_per_km)
     else:
         steps = 0  # No steps for cycling/swimming
 
     bmr_calories = int(calories * random.uniform(0.10, 0.20))
-    moderate_minutes = random.randint(5, 20) if activity_type in ["running", "walking", "hiking"] else 0
-    vigorous_minutes = random.randint(10, 40) if activity_type == "running" else 0
+    moderate_minutes = random.randint(5, 20) if activity_type in ["running", "trail_running", "walking", "hiking"] else 0
+    vigorous_minutes = random.randint(10, 40) if activity_type in ["running", "trail_running"] else 0
 
     return {
         "activityId": activity_id,

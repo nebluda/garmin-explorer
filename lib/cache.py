@@ -10,6 +10,7 @@ Handles syncing activities from Garmin API → SQLite cache.
 import logging
 from datetime import datetime, timedelta
 
+from lib.config import DATA_START_DATE
 from lib.database import (
     get_activity_count,
     get_cached_activities,
@@ -21,8 +22,6 @@ from lib.garmin import get_activities, get_display_name, resume
 
 logger = logging.getLogger(__name__)
 
-TRAINING_START_DATE = "2026-01-01"
-
 
 def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
     """
@@ -32,8 +31,8 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
     client = resume(user_name)
     display_name = get_display_name(client)
 
-    # Fetch all activities from training start
-    activities = get_activities(client, start_date=TRAINING_START_DATE)
+    # Fetch all activities from the data window start
+    activities = get_activities(client, start_date=DATA_START_DATE)
 
     # Filter out pre-2026 activities (defense in depth)
     activities_2026 = []

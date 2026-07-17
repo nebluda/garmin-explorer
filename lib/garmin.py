@@ -18,6 +18,17 @@ DATA_DIR = Path(__file__).parent.parent / "data"
 TOKENS_DIR = DATA_DIR / "tokens"
 
 
+def get_connected_users() -> list[str]:
+    """Users with stored OAuth tokens (non-empty data/tokens/<name>/ directory)."""
+    if not TOKENS_DIR.exists():
+        return []
+    return [
+        d.name
+        for d in sorted(TOKENS_DIR.iterdir())
+        if d.is_dir() and any(d.iterdir())
+    ]
+
+
 def _token_dir(user_name: str) -> str:
     """Return the token storage path for a user, creating it if needed."""
     path = TOKENS_DIR / user_name
