@@ -11,23 +11,13 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from lib.cache import sync_user, compute_weekly_stats
-from lib.garmin import TOKENS_DIR
+from lib.garmin import get_connected_users
 
 logging.basicConfig(
     level=logging.INFO,
     format='%(levelname)s: %(message)s'
 )
 logger = logging.getLogger(__name__)
-
-def get_connected_users() -> list[str]:
-    """Get list of users with valid OAuth tokens."""
-    if not TOKENS_DIR.exists():
-        return []
-    return [
-        d.name
-        for d in sorted(TOKENS_DIR.iterdir())
-        if d.is_dir() and any(d.iterdir())
-    ]
 
 def sync_all():
     """Sync all connected users."""

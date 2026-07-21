@@ -12,6 +12,7 @@ from lib.database import (
 from lib.fake_data import create_fake_user, get_available_fake_names
 from lib.garmin import (
     TOKENS_DIR,
+    get_connected_users,
     get_display_name,
     login,
     resume,
@@ -31,11 +32,7 @@ except Exception:
     db_users = {}
 
 # Get users with tokens (real Garmin accounts)
-token_users = []
-if TOKENS_DIR.exists():
-    token_users = [
-        d.name for d in sorted(TOKENS_DIR.iterdir()) if d.is_dir() and any(d.iterdir())
-    ]
+token_users = get_connected_users()
 
 # Combine: all DB users (including fake ones)
 all_users = set(db_users.keys()) | set(token_users)

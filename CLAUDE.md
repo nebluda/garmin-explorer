@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Garmin Explorer is a shared fitness dashboard for a Geneva Marathon (May 12, 2026) training group. Built with Streamlit + Python 3.12, using SQLite for caching and the garminconnect library for OAuth-based Garmin API access.
+Garmin Explorer is a shared fitness dashboard for a running training group. Current race: Lausanne Marathon (October 25, 2026) — Arnaud runs the half marathon, Jeff and Anto run the 10km. Built with Streamlit + Python 3.12, using SQLite for caching and the garminconnect library for OAuth-based Garmin API access.
+
+Race info, per-runner goals, activity type groups, and chart constants live in `lib/config.py` — update there, not in pages.
 
 Never coauthor commits.
 
@@ -42,8 +44,11 @@ cp data/garmin.db data/garmin.db.backup   # Backup before migrations
    - Activities stored with full Garmin API response in `activity_json` blob
 
 2. **Business Logic** (`lib/`)
-   - `garmin.py`: OAuth wrapper, token persistence in `data/tokens/{user}/`
-   - `cache.py`: Sync orchestration (always fetches from Jan 1, 2026 onwards)
+   - `config.py`: Single source of truth — race name/date, per-runner goals, `RUNNING_TYPES`/`TRAINING_TYPES`, `DATA_START_DATE`, target km, chart colors
+   - `garmin.py`: OAuth wrapper, token persistence in `data/tokens/{user}/`, `get_connected_users()`
+   - `cache.py`: Sync orchestration (always fetches from `DATA_START_DATE` onwards)
+   - `metrics.py`: Shared calculations and formatting (effort distance, durations, week/month keys, display names)
+   - `ui.py`: Shared Streamlit fragments (sync button)
    - `fake_data.py`: Test data generator with witty names
 
 3. **Presentation** (`pages/`)
@@ -86,26 +91,22 @@ Migrations run automatically on app start via `init_db()` (called at module impo
 
 **Sync Logic** (`lib/cache.py`):
 
-- Always fetches from `TRAINING_START_DATE = "2026-01-01"` to today
+- Always fetches from `DATA_START_DATE = "2026-01-01"` (in `lib/config.py`) to today
 - Defensive filter: Only stores activities with `startTimeLocal.startswith("2026")`
 
 **Dashboard Metrics** (`pages/dashboard.py`):
 
-- Define: `RUNNING_TYPES = {"running", "treadmill_running"}`
+- `RUNNING_TYPES = {"running", "treadmill_running", "trail_running"}` (in `lib/config.py`)
 - Filter for metrics: `running_activities = [a for a in all_activities if a["activity_type"] in RUNNING_TYPES]`
 - Keep unfiltered for activity lists (show all types)
 
 ### Equivalent Distance Calculation
 
-Formula: `equivalent_distance = distance + (elevation_gain / 100)`
+Formula: `effort_distance = distance + (elevation_gain / 100)`
 
 - 100m elevation = 1km distance
 - Elevation stored in `cached_activities.elevation_gain_m` (extracted from `activity_json`)
-- Helper functions in both `pages/dashboard.py` and `pages/stream.py`:
-  ```python
-  def calculate_equivalent_distance(distance_m: float, elevation_gain_m: float) -> float:
-      return (distance_m / 1000) + (elevation_gain_m / 100)
-  ```
+- Shared helpers in `lib/metrics.py`: `calculate_effort_distance()` and `calculate_training_effort()` (the latter counts backcountry skiing at half distance)
 
 ### OAuth Token Persistence
 
