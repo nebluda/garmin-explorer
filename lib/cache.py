@@ -12,13 +12,20 @@ from datetime import datetime, timedelta
 
 from lib.config import DATA_START_DATE
 from lib.database import (
+    delete_activities,
     get_activity_count,
     get_cached_activities,
+    get_multisport_parent_ids,
     upsert_activities,
     upsert_user,
     upsert_weekly_stats,
 )
-from lib.garmin import get_activities, get_display_name, resume
+from lib.garmin import (
+    expand_multisport_activities,
+    get_activities,
+    get_display_name,
+    resume,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +41,14 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
     # Fetch all activities from the data window start
     activities = get_activities(client, start_date=DATA_START_DATE)
 
+    # A multi-sport session (triathlon, brick) arrives as one parent activity —
+    # replace it with its per-sport legs so each sport lands under its own type.
+    activities, expanded_parents = expand_multisport_activities(
+        client,
+        activities,
+        already_expanded=get_multisport_parent_ids(user_name),
+    )
+
     # Filter out pre-2026 activities (defense in depth)
     activities_2026 = []
     for a in activities:
@@ -42,6 +57,10 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
             activities_2026.append(a)
 
     new_count = upsert_activities(user_name, activities_2026)
+
+    # Drop parent rows cached before their legs were stored, so the session
+    # isn't counted twice. Runs after the upsert so a failure can't lose data.
+    removed_parents = delete_activities(user_name, expanded_parents)
 
     # Update last sync timestamp
     upsert_user(
@@ -57,12 +76,16 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
         "fetched": len(activities_2026),
         "cached": get_activity_count(user_name),
         "new": new_count,
+        "multisport_split": len(expanded_parents),
     }
     logger.info(
-        "Synced %s: fetched=%d, new=%d, total_cached=%d",
+        "Synced %s: fetched=%d, new=%d, multisport_split=%d, parents_removed=%d, "
+        "total_cached=%d",
         user_name,
         len(activities_2026),
         new_count,
+        len(expanded_parents),
+        removed_parents,
         result["cached"],
     )
     return result

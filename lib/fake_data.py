@@ -36,6 +36,16 @@ ACTIVITY_TYPES = [
     ("hiking", 0.05),
 ]
 
+# Multi-sport session templates: (session name, legs in order)
+MULTISPORT_TEMPLATES = [
+    (
+        "Triathlon",
+        ["open_water_swimming", "transition", "cycling", "transition", "running"],
+    ),
+    ("Duathlon", ["running", "transition", "cycling", "transition", "running"]),
+    ("Brick Workout", ["cycling", "running"]),
+]
+
 
 def generate_fake_email(name: str) -> str:
     """Generate a fake Garmin email."""
@@ -72,9 +82,12 @@ def generate_fake_activity(
     elif activity_type == "walking":
         distance_km = random.uniform(2.0, 10.0)
         pace_min_per_km = random.uniform(10.0, 15.0)
-    elif activity_type == "swimming":
+    elif activity_type in ("swimming", "open_water_swimming"):
         distance_km = random.uniform(0.5, 3.0)
         pace_min_per_km = random.uniform(25.0, 35.0)
+    elif activity_type == "transition":
+        distance_km = random.uniform(0.02, 0.08)  # racking a bike, changing shoes
+        pace_min_per_km = random.uniform(20.0, 40.0)
     else:  # hiking
         distance_km = random.uniform(5.0, 20.0)
         pace_min_per_km = random.uniform(8.0, 12.0)
@@ -95,7 +108,7 @@ def generate_fake_activity(
         elevation_gain = random.uniform(100, 800)  # Significant for hiking
     elif activity_type == "walking":
         elevation_gain = random.uniform(0, 100)
-    else:  # swimming
+    else:  # swimming, transition
         elevation_gain = 0  # No elevation in pool
 
     # Generate steps (roughly 1300-1500 steps/km for running/walking)
@@ -125,13 +138,49 @@ def generate_fake_activity(
     }
 
 
-def create_fake_user(name: str | None = None, activity_count: int = 30) -> dict:
+def generate_fake_multisport(
+    parent_id: int, days_ago: int, template: tuple[str, list[str]] | None = None
+) -> list[dict]:
+    """
+    Generate the legs of a fake multi-sport session, already split the way
+    lib/garmin.py stores a real one: one activity per sport, each carrying
+    parentId so it's recognisable as part of the same session.
+    """
+    session_name, leg_types = template or random.choice(MULTISPORT_TEMPLATES)
+
+    legs = []
+    for idx, leg_type in enumerate(leg_types):
+        leg = generate_fake_activity(
+            activity_id=parent_id + 1 + idx,
+            days_ago=days_ago,
+            activity_type=leg_type,
+        )
+        leg["activityName"] = f"{session_name} — {leg_type.replace('_', ' ').title()}"
+        leg["parentId"] = parent_id
+        legs.append(leg)
+
+    # Run the legs back to back, starting from the first one's timestamp
+    leg_start = datetime.fromisoformat(legs[0]["startTimeLocal"])
+    for leg in legs:
+        leg["startTimeLocal"] = leg_start.isoformat()
+        leg["startTimeGMT"] = leg_start.isoformat()
+        leg_start += timedelta(seconds=leg["duration"])
+
+    return legs
+
+
+def create_fake_user(
+    name: str | None = None,
+    activity_count: int = 30,
+    multisport_count: int = 1,
+) -> dict:
     """
     Create a fake user with realistic activities.
 
     Args:
         name: Username (will pick random if None)
         activity_count: Number of activities to generate (default 30)
+        multisport_count: Number of multi-sport sessions to add on top (default 1)
 
     Returns:
         dict with user info and activities created
@@ -165,6 +214,16 @@ def create_fake_user(name: str | None = None, activity_count: int = 30) -> dict:
         )
         activities.append(activity)
 
+    # Multi-sport sessions, stored as their individual legs
+    multisport_legs = 0
+    for i in range(multisport_count):
+        legs = generate_fake_multisport(
+            parent_id=900000 + (i * 100) + random.randint(0, 99),
+            days_ago=random.randint(0, 90),
+        )
+        activities.extend(legs)
+        multisport_legs += len(legs)
+
     # Insert activities into database
     new_count = upsert_activities(name, activities)
 
@@ -174,6 +233,8 @@ def create_fake_user(name: str | None = None, activity_count: int = 30) -> dict:
         "display_name": display_name,
         "activities_created": new_count,
         "total_activities": activity_count,
+        "multisport_sessions": multisport_count,
+        "multisport_legs": multisport_legs,
     }
 
 

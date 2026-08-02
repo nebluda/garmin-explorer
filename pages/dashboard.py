@@ -34,6 +34,7 @@ from lib.metrics import (
     calculate_effort_distance,
     calculate_training_effort,
     format_activity_type,
+    format_activity_type_row,
     format_duration,
     format_time_ago,
     get_current_monday,
@@ -224,6 +225,10 @@ with main_col:
         annotation_position="top left",
         annotation_font_color="#ff4b4b",
     )
+    # Grow with the bars once the group runs past the target, but never shrink
+    # below it — the target line has to stay on screen early in the season.
+    axis_max = max([TARGET_KM, *distances, *efforts]) * 1.1
+
     target_bar_fig.update_layout(
         template="plotly_dark",
         height=350,
@@ -231,7 +236,7 @@ with main_col:
         barmode="group",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
         yaxis_title="km",
-        yaxis=dict(range=[0, TARGET_KM * 1.1]),
+        yaxis=dict(range=[0, axis_max]),
     )
     st.plotly_chart(target_bar_fig, use_container_width=True)
 
@@ -510,7 +515,7 @@ for activity in get_cached_activities(limit=20):
         {
             "Date": dt.strftime("%b %d, %H:%M"),
             "Who": display_name,
-            "Type": format_activity_type(activity["activity_type"]),
+            "Type": format_activity_type_row(activity),
             "Distance [km]": round(distance_km, 1),
             "Elevation [m]": int(elevation_gain) if elevation_gain > 0 else None,
             "Effort Dist [km]": round(

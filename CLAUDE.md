@@ -100,6 +100,22 @@ Migrations run automatically on app start via `init_db()` (called at module impo
 - Filter for metrics: `running_activities = [a for a in all_activities if a["activity_type"] in RUNNING_TYPES]`
 - Keep unfiltered for activity lists (show all types)
 
+### Multi-Sport Splitting
+
+Garmin returns a triathlon/brick as a **single parent activity** typed `multi_sport`; the
+individual legs are separate child activities the activity-list API never returns. Storing the
+parent would file the whole session under a type no metric matches, so `sync_user()` splits it:
+
+- `expand_multisport_activities()` (`lib/garmin.py`) swaps each parent for its legs, fetched via
+  `client.get_activity(child_id)` and flattened from the detail DTO (`summaryDTO` +
+  `activityTypeDTO`) into the flat activity-list shape `upsert_activities()` reads
+- Child ids come from `childIds` on the list entry, falling back to `metadataDTO.childIds`
+- Legs are stored with `cached_activities.parent_garmin_id` set; the parent row is deleted after
+  the upsert so the session isn't counted twice
+- Parents whose legs are already cached are skipped with **zero** API calls
+  (`get_multisport_parent_ids()`); a leg that can't be fetched leaves the parent stored as-is
+- `MULTISPORT_TYPE_KEYS` lives in `lib/config.py`; `format_activity_type_row()` marks legs with 🔗
+
 ### Equivalent Distance Calculation
 
 Formula: `effort_distance = distance + (elevation_gain / 100)`
