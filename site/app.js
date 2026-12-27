@@ -65,7 +65,7 @@ function drawCharts(){document.querySelectorAll('.chart').forEach((el,i)=>{const
  [0,o.ymax/2,o.ymax].forEach(v=>s+=`<line x1="${L}" x2="${W-G}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v.toLocaleString('en-GB')}</text>`);
  o.xt.forEach(([v,t])=>s+=`<text x="${x(v)}" y="${H-5}">${t}</text>`);
  o.series.forEach(q=>{if(!q.pts.length)return;const P=q.pts.map(p=>x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)),e=q.pts.at(-1);
-  if(q.main)s+=`<path d="M${x(q.pts[0][0])} ${y(0)}L${P.join('L')}L${x(e[0])} ${y(0)}Z" fill="${q.color}" opacity=".12"/>`;
+  if(q.main&&!q.plain)s+=`<path d="M${x(q.pts[0][0])} ${y(0)}L${P.join('L')}L${x(e[0])} ${y(0)}Z" fill="${q.color}" opacity=".12"/>`;
   s+=`<path d="M${P.join('L')}" fill="none" stroke="${q.color}" stroke-width="${q.main?2.5:1.5}" stroke-linejoin="round"/>`;
   if(q.main)s+=`<circle cx="${x(e[0])}" cy="${y(e[1])}" r="5" fill="${q.color}" stroke="var(--page)" stroke-width="2"/>`});
  el.innerHTML=s+`<line class="x" y1="${T}" y2="${H-B}" stroke="var(--ink2)" visibility="hidden"/></svg>`;
@@ -90,6 +90,15 @@ function ribbon(next){
  return `<div class="ribbon" role="img" aria-label="${y}: ${esc(ss.map(s=>`${s.name} ends with ${s.race} on ${shortDate(s.race_date)}`).join('. '))}">
  ${ss.map(s=>{const a=pos(s.start),b=pos(s.race_date),done=on?Math.max(0,Math.min(t,b)-a):0;return `<div class="span" style="left:${a}%;width:${b-a}%"></div><div class="past" style="left:${a}%;width:${done}%"></div><div class="span" style="left:${a}%;background:none"><b>${esc(s.name)}</b></div><div class="lab" style="left:${b}%"><b>${esc(s.race)}</b>${shortDate(s.race_date)}</div>`}).join('')}
  ${on?`<div class="today ${t<8?'first':''}" style="left:${t}%"><span>Today, ${shortDate(TODAY)}</span></div>`:''}</div>`}
+/* everyone on one chart: running total over the year */
+function togetherChart(y){ // the current year is drawn up to the end of the quarter
+ const m=MEASURES[S.measure],start=y+'-01-01',end=y===yearOf(TODAY)?TODAY:y+'-12-31',months=y===yearOf(TODAY)?Math.ceil(+TODAY.slice(5,7)/3)*3:12,len=(months===12?day(y+1+'-01-01'):day(`${y}-${String(months+1).padStart(2,'0')}-01`))-1-day(start),l=inYear(y).filter(m.use);
+ const rows=R.map(r=>({r,p:cumulative(of(l,r),m.f,start,end)})),small=innerWidth<=820;
+ return `<div class="legend">${R.map(r=>`<span ${css(r)}><i class="dot"></i>${esc(NAME[r])}</span>`).join('')}</div>${chart({h:small?240:340,label:`${m.t} in ${y}, running total. `+rows.map(x=>`${NAME[x.r]} ${f0(x.p.at(-1)[1])}`).join(', '),xmax:len,ymax:nice(Math.max(1,...rows.map(x=>x.p.at(-1)[1]))),start:day(end)-day(start),
+  xt:MON.map((t,i)=>[day(`${y}-${String(i+1).padStart(2,'0')}-01`)-day(start),t]).filter((_,i)=>i<months&&(!small||months<=6||i%3===0)),
+  series:rows.map(x=>({pts:x.p,color:color(x.r),main:1,plain:1})),
+  tip:i=>[longDate(iso(day(start)+i)),...(rows[0].p[i]?rows.map(x=>[NAME[x.r],x.p[i][1]]).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`${n}: ${f0(v)} ${m.u}`):[])].join('\n')})}`}
+const measureSeg=()=>seg('measure',Object.entries(MEASURES).map(([k,m])=>[k,m.t]),S.measure);
 function yearCards(y){
  const m=MEASURES[S.measure],start=y+'-01-01',end=y===yearOf(TODAY)?TODAY:y+'-12-31',len=day(y+'-12-31')-day(start),done=day(end)-day(start);
  const now=inYear(y).filter(m.use),before=inYear(y-1).filter(m.use);
@@ -113,7 +122,7 @@ function pageNow(){
  const goals=s?R.filter(r=>s.goals[r]):[],recent=D.activities.slice(0,10);
  return (s?`<div class="lead"><div class="d">${left||'Today'} <small>${left?`day${left===1?'':'s'} to go`:'is race day'}</small></div><div><h1>${esc(s.race)}</h1><p class="muted">${longDate(s.race_date)} ${yearOf(s.race_date)}${s.confirmed?'':', date to confirm'}.${later?` Next after that: ${esc(later.race)}, ${shortDate(later.race_date)}.`:''}</p>${goals.length?`<p class="muted">${goals.map(r=>`${esc(NAME[r])}: ${esc(s.goals[r])}`).join(' · ')}</p>`:''}</div></div>${ribbon(s)}`
   :'<div class="lead"><div><h1>No race planned</h1><p class="muted">The next one will show up here.</p></div></div>')+
- `<section><header><h2>${y} so far</h2>${seg('measure',Object.entries(MEASURES).map(([k,m])=>[k,m.t]),S.measure)}</header>${yearCards(y)}</section>
+ `<section><header><h2>${y} so far</h2>${measureSeg()}</header>${togetherChart(y)}<h3 style="margin:30px 0 14px">Each of us</h3>${yearCards(y)}</section>
  <section><header><h2>This week</h2></header>${weekGrid()}</section>
  <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${table(recent,false)}</section>`}
 
@@ -170,6 +179,7 @@ function pageYear(y){
  const weeks=R.flatMap(r=>Y[r].weeks.slice(0,3).map((w,i)=>({...w,r,i})));
  return `<h1>${y} Wrapped</h1><p class="muted" style="margin-top:6px">${over?'The whole year.':`So far, up to ${shortDate(TODAY)}.`}${ys.length>1?` Other years: ${ys.filter(x=>x!==y).map(x=>`<a class="link" href="#year/${x}">${x}</a>`).join(', ')}`:''}</p>
  <div class="fact"><div><b>${f0(sum(runs,km))} km</b><span>run between us</span></div><div><b>${f0(sum(runs,effort))}</b><span>km effort on runs</span></div><div><b>${f0(runs.length)}</b><span>runs</span></div><div><b>${f0(sum(runs,minutes)/60)} h</b><span>running</span></div><div><b>${f0(sum(other,minutes)/60)} h</b><span>everything else</span></div></div>
+ <section><header><h2>Running total</h2>${measureSeg()}</header>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}</section>
  <section class="year"><header><h2>Week by week</h2><div class="legend"><span><i class="sw"></i>Running</span><span><i class="sw o"></i>Other sports</span></div></header>
  ${together.length?`<div class="pins">${together.map((b,i)=>`<span style="left:${pos(b.d)}%" data-tip="${esc(longDate(b.d))}\nLong run on the same day">${i+1}</span>`).join('')}</div>`:''}
  ${R.map((r,j)=>`<div class="row" ${css(r)}><div class="cap">${who(r)}<span class="muted"><b style="color:var(--ink)">${f0(sum(Y[r].runs,km))} km</b> · ${f0(sum(Y[r].runs,effort))} km effort · ${plural(Y[r].runs.length,'run')} · active on ${plural(Y[r].days,'day')}</span></div><div class="wks" tabindex="0" data-rove role="group" aria-label="${esc(NAME[r])}, hours per week. Use arrow keys.">${W[j].map(([a,b],i)=>`<div class="w" data-tip="${weekLabel(w0+i*7)}\n${a||b?`Running: ${f1(a)} h\nOther sports: ${f1(b)} h`:'Nothing logged'}">${b?`<i class="o" style="height:${b/top*100}%"></i>`:''}${a?`<i class="${b?'':'top'}" style="height:${a/top*100}%"></i>`:''}</div>`).join('')}</div></div>`).join('')}
