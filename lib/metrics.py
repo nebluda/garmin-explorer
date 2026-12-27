@@ -49,6 +49,15 @@ def format_activity_type(type_key: str | None) -> str:
     return (type_key or "unknown").replace("_", " ").title()
 
 
+def format_activity_type_row(activity: dict) -> str:
+    """
+    Display type for a cached activity row, marking legs of a multi-sport
+    session with 🔗 so back-to-back rows read as one session.
+    """
+    label = format_activity_type(activity.get("activity_type"))
+    return f"{label} 🔗" if activity.get("parent_garmin_id") else label
+
+
 def calculate_effort_distance(distance_m: float, elevation_gain_m: float) -> float:
     """Effort distance in km: distance + elevation/100 (100m climb = 1km)."""
     return (distance_m / 1000) + (elevation_gain_m / 100)

@@ -8,6 +8,7 @@ Tables: users, cached_activities, weekly_stats.
 import json
 import logging
 import sqlite3
+from collections.abc import Collection
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS cached_activities (
     intense_minutes  INTEGER DEFAULT 0,        -- moderateIntensityMinutes + vigorousIntensityMinutes
     steps            INTEGER DEFAULT 0,
     start_time       TEXT,                     -- ISO-8601
+    parent_garmin_id INTEGER,                  -- set on legs of a multi-sport session
     activity_json    TEXT,                     -- full JSON blob
     fetched_at       TEXT NOT NULL DEFAULT (datetime('now')),
     UNIQUE(user_name, garmin_id)
@@ -60,11 +62,24 @@ CREATE TABLE IF NOT EXISTS weekly_stats (
 """
 
 
+def migrate_add_parent_garmin_id() -> None:
+    """Add parent_garmin_id to cached_activities (set on multi-sport legs)."""
+    with get_db() as db:
+        cursor = db.execute("PRAGMA table_info(cached_activities)")
+        columns = {row[1] for row in cursor.fetchall()}
+        if "parent_garmin_id" not in columns:
+            db.execute(
+                "ALTER TABLE cached_activities ADD COLUMN parent_garmin_id INTEGER"
+            )
+            logger.info("Added parent_garmin_id to cached_activities")
+
+
 def init_db() -> None:
     """Create database and tables if they don't exist."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with get_db() as db:
         db.executescript(_SCHEMA)
+    migrate_add_parent_garmin_id()
 
 
 @contextmanager
@@ -160,8 +175,8 @@ def upsert_activities(user_name: str, activities: list[dict]) -> int:
                 INSERT INTO cached_activities
                     (user_name, garmin_id, activity_type, distance_m, elevation_gain_m,
                      duration_s, calories, active_calories, intense_minutes, steps,
-                     start_time, activity_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     start_time, parent_garmin_id, activity_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(user_name, garmin_id) DO UPDATE SET
                     activity_type    = excluded.activity_type,
                     distance_m       = excluded.distance_m,
@@ -172,6 +187,9 @@ def upsert_activities(user_name: str, activities: list[dict]) -> int:
                     intense_minutes  = excluded.intense_minutes,
                     steps            = excluded.steps,
                     start_time       = excluded.start_time,
+                    -- keep a known parent: the activity-list copy of a leg has none
+                    parent_garmin_id = COALESCE(excluded.parent_garmin_id,
+                                                parent_garmin_id),
                     activity_json    = excluded.activity_json,
                     fetched_at       = datetime('now')
                 """,
@@ -187,6 +205,7 @@ def upsert_activities(user_name: str, activities: list[dict]) -> int:
                     intense_minutes,
                     steps,
                     start_time,
+                    a.get("parentId"),
                     json.dumps(a),
                 ),
             )
@@ -224,6 +243,39 @@ def get_cached_activities(
                 (limit,),
             ).fetchall()
         return [dict(r) for r in rows]
+
+
+def get_multisport_parent_ids(user_name: str) -> set[int]:
+    """Garmin ids of multi-sport sessions whose legs are already cached."""
+    with get_db() as db:
+        rows = db.execute(
+            """
+            SELECT DISTINCT parent_garmin_id FROM cached_activities
+            WHERE user_name = ? AND parent_garmin_id IS NOT NULL
+            """,
+            (user_name,),
+        ).fetchall()
+        return {row["parent_garmin_id"] for row in rows}
+
+
+def delete_activities(user_name: str, garmin_ids: Collection[int]) -> int:
+    """
+    Delete specific cached activities. Used to drop multi-sport parents once
+    they have been replaced by their per-sport legs.
+    """
+    ids = [int(i) for i in garmin_ids]
+    if not ids:
+        return 0
+    placeholders = ",".join("?" * len(ids))
+    with get_db() as db:
+        cursor = db.execute(
+            f"""
+            DELETE FROM cached_activities
+            WHERE user_name = ? AND garmin_id IN ({placeholders})
+            """,
+            (user_name, *ids),
+        )
+        return cursor.rowcount
 
 
 def get_activity_count(user_name: str) -> int:

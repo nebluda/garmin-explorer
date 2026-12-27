@@ -25,6 +25,10 @@ DATA_START_DATE = "2026-01-01"
 RUNNING_TYPES = {"running", "treadmill_running", "trail_running"}
 # Types that count toward training effort (skiing counts half distance, uphill only)
 TRAINING_TYPES = RUNNING_TYPES | {"backcountry_skiing"}
+# Parent types that bundle several sports into one Garmin activity (triathlon,
+# brick workout, ...). These are split into their per-sport legs on sync — see
+# lib/garmin.py: expand_multisport_activities().
+MULTISPORT_TYPE_KEYS = {"multi_sport", "multisport"}
 
 # --- Dashboard ---
 TARGET_KM = 700  # season distance target per runner

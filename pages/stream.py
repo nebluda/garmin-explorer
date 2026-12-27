@@ -12,6 +12,7 @@ from lib.garmin import get_connected_users
 from lib.metrics import (
     calculate_effort_distance,
     format_activity_type,
+    format_activity_type_row,
     format_time_ago,
 )
 from lib.ui import render_sync_button
@@ -125,6 +126,9 @@ elif filter_year:
 
 st.caption(f"Showing {len(filtered_activities)} of {len(activities)} activities")
 
+if any(a.get("parent_garmin_id") for a in filtered_activities):
+    st.caption("🔗 = one leg of a multi-sport session, listed under its own sport")
+
 st.markdown("")
 
 # Build a clean table
@@ -158,7 +162,7 @@ for a in filtered_activities:
         {
             "When": date_str,
             "Who": a.get("user_name", "?").title(),
-            "Type": format_activity_type(a.get("activity_type")),
+            "Type": format_activity_type_row(a),
             "Distance [km]": round(dist_km, 1) if dist_km > 0 else None,
             "Elevation [m]": int(elevation_gain) if elevation_gain > 0 else None,
             "Effort Dist [km]": round(effort_km, 1) if dist_km > 0 else None,
