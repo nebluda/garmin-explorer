@@ -3,19 +3,60 @@ Shared configuration — single source of truth for race info, goals,
 activity type groups and chart constants.
 """
 
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import date
 
-# --- Race ---
-RACE_NAME = "Lausanne Marathon"
-RACE_DATE = datetime(2026, 10, 25)
-TRAINING_START_DATE = datetime(2026, 7, 6)  # 16-week block ending on race day
+# --- Seasons ---
 
-# Per-runner race goals, keyed by users.name
-USER_GOALS = {
-    "arnaud": "Half Marathon (21.1 km)",
-    "jeff_lp": "10 km",
-    "anto": "10 km",
-}
+
+@dataclass(frozen=True)
+class Season:
+    """A block of training that ends with a race."""
+
+    name: str
+    race_name: str
+    race_date: date
+    start: date  # km count toward this season's target from this day
+    training_start: date  # first day of the training progress bar
+    target_km: int  # distance target per runner
+    race_date_confirmed: bool = True
+    # Race goal per runner, keyed by users.name
+    goals: dict[str, str] = field(default_factory=dict)
+
+
+# Oldest first. To plan a new season, append it here: nothing else to change.
+SEASONS = [
+    Season(
+        name="2026",
+        race_name="Lausanne Marathon",
+        race_date=date(2026, 10, 25),
+        start=date(2026, 1, 1),
+        training_start=date(2026, 7, 6),
+        target_km=700,
+        goals={
+            "arnaud": "Half Marathon (21.1 km)",
+            "jeff": "10 km",
+            "anto": "10 km",
+        },
+    ),
+    Season(
+        name="Spring 2027",
+        race_name="20 km de Lausanne",
+        race_date=date(2027, 4, 24),
+        race_date_confirmed=False,  # listed as 24 or 25 April
+        start=date(2027, 1, 1),
+        training_start=date(2027, 1, 1),
+        target_km=700,
+    ),
+    Season(
+        name="Autumn 2027",
+        race_name="Lausanne Marathon",
+        race_date=date(2027, 10, 24),
+        start=date(2027, 4, 26),
+        training_start=date(2027, 7, 5),
+        target_km=700,
+    ),
+]
 
 # --- Data window ---
 # Activities are synced and analyzed from this date onwards (see lib/cache.py).
@@ -31,5 +72,4 @@ TRAINING_TYPES = RUNNING_TYPES | {"backcountry_skiing"}
 MULTISPORT_TYPE_KEYS = {"multi_sport", "multisport"}
 
 # --- Dashboard ---
-TARGET_KM = 700  # season distance target per runner
 USER_COLORS = ["#ff4b4b", "#4b9eff", "#4bff91", "#ffcc4b", "#cc4bff"]

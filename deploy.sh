@@ -22,6 +22,8 @@ if [[ "${1:-}" == "--setup" ]]; then
         --exclude '.env*' \
         --exclude '.cache/' \
         --exclude '.local/' \
+        --exclude '.claude/' \
+        --exclude '.pytest_cache/' \
         ./ "${SERVER}:${APP_DIR}/"
     ssh "$SERVER" "bash ${APP_DIR}/server/setup.sh"
     echo "==> Provisioning done. Running deploy..."
@@ -38,6 +40,8 @@ rsync -az --delete \
     --exclude '.env*' \
     --exclude '.cache/' \
     --exclude '.local/' \
+    --exclude '.claude/' \
+    --exclude '.pytest_cache/' \
     ./ "${SERVER}:${APP_DIR}/"
 
 # --- Fix ownership (data dir stays owned by garmin user) ---

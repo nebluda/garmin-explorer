@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Garmin Explorer is a shared fitness dashboard for a running training group. Current race: Lausanne Marathon (October 25, 2026) — Arnaud runs the half marathon, Jeff and Anto run the 10km. Built with Streamlit + Python 3.12, using SQLite for caching and the garminconnect library for OAuth-based Garmin API access.
+Garmin Explorer is a shared fitness dashboard for a running training group. Seasons and races are listed in `SEASONS` in `lib/config.py`; append one there to plan the next race. Built with Streamlit + Python 3.12, using SQLite for caching and the garminconnect library for OAuth-based Garmin API access.
 
 Race info, per-runner goals, activity type groups, and chart constants live in `lib/config.py` — update there, not in pages.
 
@@ -44,7 +44,7 @@ cp data/garmin.db data/garmin.db.backup   # Backup before migrations
    - Activities stored with full Garmin API response in `activity_json` blob
 
 2. **Business Logic** (`lib/`)
-   - `config.py`: Single source of truth — race name/date, per-runner goals, `RUNNING_TYPES`/`TRAINING_TYPES`, `DATA_START_DATE`, target km, chart colors
+   - `config.py`: Single source of truth — `SEASONS` (races, goals, target km), `RUNNING_TYPES`/`TRAINING_TYPES`, `DATA_START_DATE`, chart colors
    - `garmin.py`: OAuth wrapper, token persistence in `data/tokens/{user}/`, `get_connected_users()`
    - `cache.py`: Sync orchestration (always fetches from `DATA_START_DATE` onwards)
    - `metrics.py`: Shared calculations and formatting (effort distance, durations, week/month keys, display names)
@@ -60,7 +60,7 @@ cp data/garmin.db data/garmin.db.backup   # Backup before migrations
 ```
 Garmin API → lib/garmin.py → lib/cache.py → lib/database.py → pages/*.py
                 ↓                   ↓                ↓
-         OAuth tokens       2026 filter      SQLite cache
+         OAuth tokens       date window      SQLite cache
 ```
 
 ## Critical Implementation Patterns
@@ -92,7 +92,9 @@ Migrations run automatically on app start via `init_db()` (called at module impo
 **Sync Logic** (`lib/cache.py`):
 
 - Always fetches from `DATA_START_DATE = "2026-01-01"` (in `lib/config.py`) to today
-- Defensive filter: Only stores activities with `startTimeLocal.startswith("2026")`
+- Defensive filter: Only stores activities on or after `DATA_START_DATE`
+- Season and year logic lives in `lib/seasons.py`. Never hard-code a year in a page
+- Tests: `uv run --with pytest --with time-machine python -m pytest tests`
 
 **Dashboard Metrics** (`pages/dashboard.py`):
 

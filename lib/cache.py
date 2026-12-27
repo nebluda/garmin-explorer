@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
     """
     Sync a user's activities from Garmin API → local cache.
-    Always fetches from Jan 1, 2026 to today.
+    Always fetches from DATA_START_DATE to today.
     """
     client = resume(user_name)
     display_name = get_display_name(client)
@@ -49,14 +49,14 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
         already_expanded=get_multisport_parent_ids(user_name),
     )
 
-    # Filter out pre-2026 activities (defense in depth)
-    activities_2026 = []
+    # Drop anything before the data window (defense in depth)
+    in_window = []
     for a in activities:
         start_time = a.get("startTimeLocal") or a.get("startTimeGMT") or ""
-        if start_time.startswith("2026"):
-            activities_2026.append(a)
+        if start_time[:10] >= DATA_START_DATE:
+            in_window.append(a)
 
-    new_count = upsert_activities(user_name, activities_2026)
+    new_count = upsert_activities(user_name, in_window)
 
     # Drop parent rows cached before their legs were stored, so the session
     # isn't counted twice. Runs after the upsert so a failure can't lose data.
@@ -73,7 +73,7 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
     result = {
         "user": user_name,
         "display_name": display_name,
-        "fetched": len(activities_2026),
+        "fetched": len(in_window),
         "cached": get_activity_count(user_name),
         "new": new_count,
         "multisport_split": len(expanded_parents),
@@ -82,7 +82,7 @@ def sync_user(user_name: str, garmin_email: str | None = None) -> dict:
         "Synced %s: fetched=%d, new=%d, multisport_split=%d, parents_removed=%d, "
         "total_cached=%d",
         user_name,
-        len(activities_2026),
+        len(in_window),
         new_count,
         len(expanded_parents),
         removed_parents,
@@ -109,7 +109,7 @@ def compute_weekly_stats(user_name: str) -> None:
     Compute and store weekly stats from cached activities.
     Groups activities by ISO week (Monday start).
     """
-    activities = get_cached_activities(user_name, limit=10_000)
+    activities = get_cached_activities(user_name, limit=None)
 
     # Group by week
     weeks: dict[str, dict] = {}

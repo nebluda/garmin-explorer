@@ -216,12 +216,13 @@ def upsert_activities(user_name: str, activities: list[dict]) -> int:
 
 def get_cached_activities(
     user_name: str | None = None,
-    limit: int = 100,
+    limit: int | None = 100,
 ) -> list[dict]:
     """
     Fetch cached activities, optionally filtered by user.
-    Returns newest first.
+    Returns newest first. limit=None returns everything.
     """
+    sql_limit = -1 if limit is None else limit  # SQLite: negative = no limit
     with get_db() as db:
         if user_name:
             rows = db.execute(
@@ -231,7 +232,7 @@ def get_cached_activities(
                 ORDER BY start_time DESC
                 LIMIT ?
                 """,
-                (user_name, limit),
+                (user_name, sql_limit),
             ).fetchall()
         else:
             rows = db.execute(
@@ -240,7 +241,7 @@ def get_cached_activities(
                 ORDER BY start_time DESC
                 LIMIT ?
                 """,
-                (limit,),
+                (sql_limit,),
             ).fetchall()
         return [dict(r) for r in rows]
 

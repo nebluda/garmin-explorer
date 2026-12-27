@@ -52,7 +52,7 @@ with col2:
 st.markdown("---")
 
 # --- Activity feed ---
-activities = get_cached_activities(limit=200)
+activities = get_cached_activities(limit=None)
 
 if not activities:
     st.info("No cached activities yet. Hit **Sync now** to fetch from Garmin.")
@@ -68,7 +68,7 @@ with filter_col1:
 with filter_col2:
     filter_month = st.button("This month", use_container_width=True)
 with filter_col3:
-    filter_year = st.button("2026 year", use_container_width=True)
+    filter_year = st.button("This year", use_container_width=True)
 
 # Activity type filter
 all_types = sorted({(a.get("activity_type") or "unknown") for a in activities})
@@ -121,7 +121,7 @@ elif filter_year:
     filtered_activities = [
         a
         for a in filtered_activities
-        if a.get("start_time") and a["start_time"].startswith("2026")
+        if a.get("start_time") and a["start_time"].startswith(str(now.year))
     ]
 
 st.caption(f"Showing {len(filtered_activities)} of {len(activities)} activities")

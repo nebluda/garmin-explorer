@@ -2,7 +2,8 @@
 Dashboard page — group fitness overview.
 
 Features:
-- Race countdown (Lausanne Marathon, Oct 25 2026) with per-runner goals
+- Countdown to the next race in lib/config.py SEASONS, with per-runner goals
+- Year selector (defaults to the current year)
 - Cumulative group stats (running incl. trail)
 - Training km target chart
 - Cumulative distance / training effort / active calories charts
@@ -11,7 +12,7 @@ Features:
 """
 
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import date, datetime
 
 import altair as alt
 import pandas as pd
@@ -19,15 +20,9 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from lib.config import (
-    DATA_START_DATE,
-    RACE_DATE,
-    RACE_NAME,
     RUNNING_TYPES,
-    TARGET_KM,
-    TRAINING_START_DATE,
     TRAINING_TYPES,
     USER_COLORS,
-    USER_GOALS,
 )
 from lib.database import get_all_users, get_cached_activities
 from lib.metrics import (
@@ -42,6 +37,13 @@ from lib.metrics import (
     get_week_start,
     user_display_name,
 )
+from lib.seasons import (
+    available_years,
+    next_race_season,
+    season_end,
+    season_for_year,
+    week_starts,
+)
 from lib.ui import render_sync_button
 
 st.title("🏠 Dashboard")
@@ -54,45 +56,62 @@ if not users:
 
 sorted_users = sorted(users, key=lambda u: u["name"])
 
+today = date.today()
+year = st.selectbox("Year", available_years(today), width=140)
+
 # --- Layout: Countdown in left, stats in right ---
 left_col, main_col = st.columns([1, 2])
 
 with left_col:
-    # Race Countdown
-    days_to_race = (RACE_DATE - datetime.now()).days
-    race_date_str = RACE_DATE.strftime("%B %d, %Y")
+    # Race countdown (next planned race, race day included)
+    season = next_race_season(today)
+    if season is None:
+        st.markdown("### 🏁 No race planned")
+        st.caption("Add the next season to `SEASONS` in `lib/config.py`.")
+    else:
+        days_to_race = (season.race_date - today).days
+        race_date_str = f"{season.race_date:%B %d, %Y}"
+        if not season.race_date_confirmed:
+            race_date_str += " (to confirm)"
+        countdown = str(days_to_race) if days_to_race else "🎉"
+        countdown_label = {0: "Race day!", 1: "day to go"}.get(
+            days_to_race, "days to go"
+        )
 
-    st.markdown(
-        f"""
+        st.markdown(
+            f"""
     <div style="text-align: center; padding: 1.5rem 0;">
-        <h3 style="margin-bottom: 0.5rem;">🏃‍♂️ {RACE_NAME}</h3>
-        <h1 style="font-size: 4rem; margin: 0; color: #ff4b4b;">{days_to_race}</h1>
-        <h4 style="margin-top: 0.5rem;">days to go</h4>
+        <h3 style="margin-bottom: 0.5rem;">🏃‍♂️ {season.race_name}</h3>
+        <h1 style="font-size: 4rem; margin: 0; color: #ff4b4b;">{countdown}</h1>
+        <h4 style="margin-top: 0.5rem;">{countdown_label}</h4>
         <p style="color: #888; font-size: 1rem;">{race_date_str}</p>
     </div>
     """,
-        unsafe_allow_html=True,
-    )
+            unsafe_allow_html=True,
+        )
 
-    # Race goals
-    st.caption("**Race Goals**")
-    for user_info in sorted_users:
-        goal = USER_GOALS.get(user_info["name"])
-        if goal:
-            st.caption(f"🎯 {user_display_name(user_info)}: {goal}")
+        # Race goals
+        st.caption("**Race Goals**")
+        if not season.goals:
+            st.caption("🎯 To be decided")
+        for user_info in sorted_users:
+            goal = season.goals.get(user_info["name"])
+            if goal:
+                st.caption(f"🎯 {user_display_name(user_info)}: {goal}")
 
-    # Training progress
-    total_training_days = (RACE_DATE - TRAINING_START_DATE).days
-    days_trained = (datetime.now() - TRAINING_START_DATE).days
-    training_progress = max(0, min(1, days_trained / total_training_days))
+        # Training progress
+        st.markdown("---")
+        st.caption("Training Progress")
+        total_days = (season.race_date - season.training_start).days
+        days_trained = (today - season.training_start).days
+        st.progress(max(0.0, min(1.0, days_trained / total_days)))
+        if days_trained < 0:
+            st.caption(f"Starts {season.training_start:%B %d, %Y}")
+        else:
+            st.caption(f"Day {days_trained} of {total_days}")
 
     st.markdown("---")
-    st.caption("Training Progress")
-    st.progress(training_progress)
-    st.caption(f"Day {max(0, days_trained)} of {total_training_days}")
-
     # Last Sync Status
-    st.markdown("---")
     st.caption("**Last Sync**")
 
     for user_info in sorted_users:
@@ -110,9 +129,12 @@ with left_col:
     render_sync_button()
 
 # --- Fetch all activities ---
-all_activities = get_cached_activities(limit=1000)
+cached_activities = get_cached_activities(limit=None)
+all_activities = [
+    a for a in cached_activities if (a["start_time"] or "").startswith(str(year))
+]
 
-if not all_activities:
+if not cached_activities:
     with main_col:
         st.warning("No activity data yet. Visit **Settings** to sync your Garmin data.")
     st.stop()
@@ -121,7 +143,7 @@ running_activities = [a for a in all_activities if a["activity_type"] in RUNNING
 
 with main_col:
     # --- Cumulative Group Stats ---
-    st.markdown("### 🎯 Group Stats (All Time)")
+    st.markdown(f"### 🎯 Group Stats ({year})")
 
     # Custom CSS to make metric values larger
     st.markdown(
@@ -173,7 +195,21 @@ with main_col:
     st.markdown("---")
 
     # --- Per-Person Target Bar Chart ---
-    st.markdown("### 🎯 Training KM Target")
+    # Past years show their last season; the current year, the one in progress.
+    target_season = season_for_year(year, today)
+    target_km = target_season.target_km if target_season else 0
+    if target_season:
+        first_day = target_season.start.isoformat()
+        last_day = season_end(target_season).isoformat()
+        season_running = [
+            a
+            for a in running_activities
+            if first_day <= a["start_time"][:10] <= last_day
+        ]
+        st.markdown(f"### 🎯 Training KM Target ({target_season.name})")
+    else:
+        season_running = running_activities
+        st.markdown("### 🎯 Training KM")
 
     names = []
     distances = []
@@ -181,7 +217,7 @@ with main_col:
 
     for user_info in sorted_users:
         user = user_info["name"]
-        user_activities = [a for a in running_activities if a["user_name"] == user]
+        user_activities = [a for a in season_running if a["user_name"] == user]
 
         dist_km = sum((a.get("distance_m") or 0) / 1000 for a in user_activities)
         effort_km = sum(
@@ -216,18 +252,19 @@ with main_col:
             textposition="auto",
         )
     )
-    target_bar_fig.add_hline(
-        y=TARGET_KM,
-        line_dash="dash",
-        line_color="#ff4b4b",
-        line_width=2,
-        annotation_text=f"Target: {TARGET_KM} km",
-        annotation_position="top left",
-        annotation_font_color="#ff4b4b",
-    )
+    if target_km:
+        target_bar_fig.add_hline(
+            y=target_km,
+            line_dash="dash",
+            line_color="#ff4b4b",
+            line_width=2,
+            annotation_text=f"Target: {target_km} km",
+            annotation_position="top left",
+            annotation_font_color="#ff4b4b",
+        )
     # Grow with the bars once the group runs past the target, but never shrink
     # below it — the target line has to stay on screen early in the season.
-    axis_max = max([TARGET_KM, *distances, *efforts]) * 1.1
+    axis_max = max([target_km, *distances, *efforts, 1]) * 1.1
 
     target_bar_fig.update_layout(
         template="plotly_dark",
@@ -364,7 +401,9 @@ weekly_data = defaultdict(
     }
 )
 
-for activity in running_activities:
+for activity in cached_activities:
+    if activity["activity_type"] not in RUNNING_TYPES:
+        continue
     if get_week_start(activity["start_time"]) != current_week_start:
         continue
     user = activity["user_name"]
@@ -391,17 +430,10 @@ for idx, user_info in enumerate(sorted_users):
 
 st.markdown("---")
 
-# --- Weekly Distance Trend (Monday-based, from data start) ---
+# --- Weekly Distance Trend (Monday-based, selected year) ---
 st.markdown("### 📈 Weekly Distance (Monday to Sunday)")
 
-data_start = datetime.fromisoformat(DATA_START_DATE)
-first_monday = data_start + timedelta(days=(7 - data_start.weekday()) % 7)
-current_monday = get_current_monday()
-week_labels = []
-m = first_monday
-while m <= current_monday:
-    week_labels.append(m.strftime("%Y-%m-%d"))
-    m += timedelta(weeks=1)
+week_labels = [w.isoformat() for w in week_starts(year, today)]
 
 weeks_data = defaultdict(lambda: defaultdict(float))
 for activity in running_activities:
@@ -411,7 +443,7 @@ for activity in running_activities:
 
 # ISO week numbers as labels (W01, W02, ...)
 week_numbers = [
-    f"W{datetime.strptime(w, '%Y-%m-%d').isocalendar()[1]:02d}" for w in week_labels
+    f"W{date.fromisoformat(w).isocalendar()[1]:02d}" for w in week_labels
 ]
 
 chart_rows = []
@@ -434,7 +466,7 @@ chart = (
         x=alt.X("Week:N", title="Week", sort=week_numbers),
         y=alt.Y(
             "Distance (km):Q",
-            scale=alt.Scale(domain=[0, chart_df["Distance (km)"].max() * 1.1]),
+            scale=alt.Scale(domain=[0, max(chart_df["Distance (km)"].max(), 1) * 1.1]),
         ),
         color=alt.Color(
             "Runner:N", scale=alt.Scale(range=USER_COLORS[: len(sorted_users)])
@@ -448,8 +480,8 @@ st.altair_chart(chart, use_container_width=True)
 
 st.markdown("---")
 
-# --- Monthly Recap (calendar months, data start → current month) ---
-st.markdown("### 📅 Monthly Recap (2026)")
+# --- Monthly Recap (calendar months of the selected year) ---
+st.markdown(f"### 📅 Monthly Recap ({year})")
 
 monthly_data = defaultdict(
     lambda: defaultdict(
@@ -467,13 +499,12 @@ for activity in running_activities:
     monthly_data[month][user]["activities"] += 1
     monthly_data[month][user]["duration"] += activity["duration_s"] or 0
 
-# All months from data start through the current month
-months_to_show = []
-month_cursor = data_start.replace(day=1)
-now = datetime.now()
-while month_cursor <= now:
-    months_to_show.append((month_cursor.strftime("%Y-%m"), month_cursor.strftime("%B")))
-    month_cursor = (month_cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+# All months of the year, up to the current one
+last_month = today.month if year == today.year else 12
+months_to_show = [
+    (f"{year}-{month:02d}", date(year, month, 1).strftime("%B"))
+    for month in range(1, last_month + 1)
+]
 
 table_data = []
 for user_info in sorted_users:
@@ -499,7 +530,7 @@ st.markdown("### 🏃 Recent Activities")
 
 users_by_name = {u["name"]: u for u in users}
 activity_rows = []
-for activity in get_cached_activities(limit=20):
+for activity in all_activities[:20]:
     user_info = users_by_name.get(activity["user_name"])
     display_name = (
         user_display_name(user_info)
