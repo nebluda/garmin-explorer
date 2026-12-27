@@ -8,6 +8,8 @@ User=garmin
 Group=garmin
 UMask=0077
 WorkingDirectory=/opt/garmin-explorer
+# A failed backup must not stop the sync
+ExecStartPre=-/usr/local/bin/uv run python scripts/backup_db.py
 ExecStart=/usr/local/bin/uv run python scripts/daily_sync.py
 Environment=HOME=/opt/garmin-explorer
 
