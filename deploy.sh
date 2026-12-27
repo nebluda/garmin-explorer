@@ -24,6 +24,7 @@ if [[ "${1:-}" == "--setup" ]]; then
         --exclude '.local/' \
         --exclude '.claude/' \
         --exclude '.pytest_cache/' \
+    --exclude 'site/data.json' \
         ./ "${SERVER}:${APP_DIR}/"
     ssh "$SERVER" "bash ${APP_DIR}/server/setup.sh"
     echo "==> Provisioning done. Running deploy..."
@@ -42,6 +43,7 @@ rsync -az --delete \
     --exclude '.local/' \
     --exclude '.claude/' \
     --exclude '.pytest_cache/' \
+    --exclude 'site/data.json' \
     ./ "${SERVER}:${APP_DIR}/"
 
 # --- Fix ownership (data dir stays owned by garmin user) ---
@@ -50,6 +52,9 @@ ssh "$SERVER" "chown -R garmin:garmin ${APP_DIR}"
 # --- Install deps as app user + restart ---
 echo "==> Installing dependencies..."
 ssh "$SERVER" "sudo -u garmin bash -c 'cd ${APP_DIR} && /usr/local/bin/uv sync --no-dev 2>&1 | tail -5'"
+
+echo "==> Building site data..."
+ssh "$SERVER" "sudo -u garmin bash -c 'cd ${APP_DIR} && /usr/local/bin/uv run python scripts/export_site.py'"
 
 echo "==> Restarting service..."
 ssh "$SERVER" "systemctl restart garmin-explorer"

@@ -197,7 +197,7 @@ with main_col:
     # --- Per-Person Target Bar Chart ---
     # Past years show their last season; the current year, the one in progress.
     target_season = season_for_year(year, today)
-    target_km = target_season.target_km if target_season else 0
+    target_km = (target_season.target_km if target_season else None) or 0
     if target_season:
         first_day = target_season.start.isoformat()
         last_day = season_end(target_season).isoformat()

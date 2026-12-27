@@ -24,8 +24,18 @@ www.nebluda.com {
         file_server
     }
 
-    handle /fake-sporter/* {
-        reverse_proxy 127.0.0.1:8501
+    @old_stream path /fake-sporter/stream /fake-sporter/stream/
+    redir @old_stream /fake-sporter/#activities 302
+
+    handle_path /fake-sporter/* {
+        root * /opt/garmin-explorer/site
+        header {
+            Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+            Referrer-Policy "no-referrer"
+            X-Content-Type-Options "nosniff"
+            Cache-Control "no-cache"
+        }
+        file_server
     }
 
     handle {

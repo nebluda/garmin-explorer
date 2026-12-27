@@ -18,7 +18,7 @@ class Season:
     race_date: date
     start: date  # km count toward this season's target from this day
     training_start: date  # first day of the training progress bar
-    target_km: int  # distance target per runner
+    target_km: int | None = None  # distance target per runner, None = undecided
     race_date_confirmed: bool = True
     # Race goal per runner, keyed by users.name
     goals: dict[str, str] = field(default_factory=dict)
@@ -46,7 +46,6 @@ SEASONS = [
         race_date_confirmed=False,  # listed as 24 or 25 April
         start=date(2027, 1, 1),
         training_start=date(2027, 1, 1),
-        target_km=700,
     ),
     Season(
         name="Autumn 2027",
@@ -54,7 +53,6 @@ SEASONS = [
         race_date=date(2027, 10, 24),
         start=date(2027, 4, 26),
         training_start=date(2027, 7, 5),
-        target_km=700,
     ),
 ]
 

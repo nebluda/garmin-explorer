@@ -26,3 +26,6 @@ Thumbs.db
 # UV
 uv.lock
 .pytest_cache/
+
+# Generated from the database after each sync
+site/data.json

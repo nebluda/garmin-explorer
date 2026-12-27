@@ -55,6 +55,17 @@ cp data/garmin.db data/garmin.db.backup   # Backup before migrations
    - Streamlit multi-page navigation (Dashboard, Stream, Settings)
    - Entry point: `app.py` (configures page, runs navigation)
 
+### Public site (`site/`)
+
+The public dashboard is a static page: `site/index.html`, `app.css`, `app.js`, no build step.
+Caddy serves it at `/fake-sporter/`. It reads `site/data.json`, which `lib/export.py`
+rebuilds after every sync (`scripts/export_site.py` rebuilds it by hand).
+
+- `data.json` is public: never add emails, activity names or locations (see `tests/test_export.py`)
+- Preview a date with `?today=2027-03-11`
+- Local preview: `uv run python scripts/export_site.py && python3 -m http.server -d site`
+- Streamlit (`pages/`) still runs on the server on localhost:8501 as a fallback; it is no longer public
+
 ### Activity Data Flow
 
 ```

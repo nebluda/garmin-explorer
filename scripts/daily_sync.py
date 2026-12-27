@@ -11,6 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from lib.cache import sync_user, compute_weekly_stats
+from lib.export import export_site_data
 from lib.garmin import get_connected_users
 
 logging.basicConfig(
@@ -52,6 +53,8 @@ def sync_all():
             error_count += 1
 
     logger.info(f"Daily sync complete: {success_count} succeeded, {error_count} failed")
+
+    export_site_data()
 
     # Exit with error if all syncs failed
     if error_count > 0 and success_count == 0:
