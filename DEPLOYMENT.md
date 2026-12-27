@@ -102,9 +102,15 @@ Should return: 0
 
 ### Check UI Changes
 
-1. Visit https://fake-sporter.nebluda.com/
+1. Visit https://www.nebluda.com/fake-sporter/
 2. Dashboard should show "Last Sync" section in left sidebar with timestamps
 3. Stream page should show sync times in the status line (e.g., "Anto (2h ago)")
+
+The bare nebluda.com hostname redirects to www.nebluda.com and preserves the path and query string.
+
+Caddy serves the independent GPX viewer at /routes/ from /srv/nebluda/gpx-viewer. Its static files are separate from the Garmin code and database. The page runs the GPX parser in WebAssembly and opens the swisstopo map around a loaded GPX. Map tiles are requested for the displayed area. Live location uses browser permission and stays on the device.
+
+Cloudflare uses Full (strict) and Caddy renews its public origin certificates. Keep the published Cloudflare IPv4 and IPv6 ranges allowed to reach origin ports 80 and 443. Host port 80 serves redirects and certificate validation. The Garmin services run as the garmin user with a private file-creation mask. Keep manually restored data directories at 0700 and data files at 0600. Connect to the personal Tailscale network before running the SSH and deployment commands. The web-nebluda SSH alias uses the server’s Tailscale address with its existing pinned host key. UFW permits key-based SSH on tailscale0 only. The public dashboard and activity stream are read-only. The daily systemd timer still syncs Garmin accounts. Account management is available from a private Streamlit instance with GARMIN_PUBLIC_READ_ONLY unset.
 
 ---
 

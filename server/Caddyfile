@@ -1,3 +1,42 @@
-:80 {
-    reverse_proxy localhost:8501
+{
+    auto_https disable_redirects
+    cert_issuer acme {
+        disable_tlsalpn_challenge
+    }
+}
+
+http://www.nebluda.com {
+    redir https://www.nebluda.com{uri} 308
+}
+
+www.nebluda.com {
+    redir /fake-sporter /fake-sporter/ 308
+    redir /routes /routes/ 308
+
+    handle_path /routes/* {
+        root * /srv/nebluda/gpx-viewer
+        header {
+            Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://wmts.geo.admin.ch; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"
+            Referrer-Policy "no-referrer"
+            X-Content-Type-Options "nosniff"
+            Cache-Control "no-cache"
+        }
+        file_server
+    }
+
+    handle /fake-sporter/* {
+        reverse_proxy 127.0.0.1:8501
+    }
+
+    handle {
+        respond 404
+    }
+}
+
+fake-sporter.nebluda.com, http://fake-sporter.nebluda.com {
+    redir https://www.nebluda.com/fake-sporter{uri} 302
+}
+
+nebluda.com, http://nebluda.com {
+    redir https://www.nebluda.com{uri} 308
 }

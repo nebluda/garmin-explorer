@@ -1,5 +1,7 @@
 import streamlit as st
 
+from lib.access import PUBLIC_READ_ONLY
+
 st.set_page_config(
     page_title="Garmin Dashboard",
     page_icon="🏃",
@@ -32,7 +34,8 @@ st.markdown(
 
 dashboard = st.Page("pages/dashboard.py", title="Dashboard", icon="🏠", default=True)
 stream = st.Page("pages/stream.py", title="Stream", icon="📡")
-settings = st.Page("pages/settings.py", title="Settings", icon="⚙️")
+pages = [dashboard, stream]
+if not PUBLIC_READ_ONLY:
+    pages.append(st.Page("pages/settings.py", title="Settings", icon="⚙️"))
 
-pg = st.navigation([dashboard, stream, settings])
-pg.run()
+st.navigation(pages).run()

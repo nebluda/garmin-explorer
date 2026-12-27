@@ -6,15 +6,18 @@ After=network.target
 Type=simple
 User=garmin
 Group=garmin
+UMask=0077
 WorkingDirectory=/opt/garmin-explorer
 ExecStart=/usr/local/bin/uv run streamlit run app.py \
     --server.port=8501 \
     --server.address=127.0.0.1 \
+    --server.baseUrlPath=fake-sporter \
     --server.headless=true \
     --browser.gatherUsageStats=false
 Restart=on-failure
 RestartSec=5
 Environment=HOME=/opt/garmin-explorer
+Environment=GARMIN_PUBLIC_READ_ONLY=1
 
 [Install]
 WantedBy=multi-user.target

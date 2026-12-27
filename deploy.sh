@@ -55,7 +55,7 @@ sleep 2
 STATUS=$(ssh "$SERVER" "systemctl is-active garmin-explorer")
 if [[ "$STATUS" == "active" ]]; then
     echo "==> ✅ Deployed! Service is running."
-    echo "    https://fake-sporter.nebluda.com/"
+    echo "    https://www.nebluda.com/fake-sporter/"
 else
     echo "==> ❌ Service failed to start. Checking logs..."
     ssh "$SERVER" "journalctl -u garmin-explorer --no-pager -n 20"

@@ -120,8 +120,8 @@ Use `resume(user_name)` to restore session (handles token refresh automatically)
 
 ## Deployment Architecture
 
-- **Server**: Ubuntu 24.04 at web-nebluda (fake-sporter.nebluda.com)
-- **Reverse Proxy**: Caddy with automatic HTTPS
+- **Server**: Ubuntu 24.04 at web-nebluda (https://www.nebluda.com/fake-sporter/)
+- **Reverse Proxy**: Cloudflare uses Full (strict) and validates Caddy’s origin certificate. Caddy proxies /fake-sporter/ to Streamlit, which uses the same base URL path. The old fake-sporter.nebluda.com hostname redirects to the new URL.
 - **Service**: systemd unit `garmin-explorer.service`
 - **User**: Runs as `garmin` (not root)
 - **Deployment**: rsync excludes `.git/`, `.venv/`, `data/`, `creds*.json`

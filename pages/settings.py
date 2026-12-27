@@ -2,6 +2,7 @@ import shutil
 
 import streamlit as st
 
+from lib.access import PUBLIC_READ_ONLY
 from lib.cache import sync_user
 from lib.database import (
     delete_user,
@@ -17,6 +18,10 @@ from lib.garmin import (
     login,
     resume,
 )
+
+if PUBLIC_READ_ONLY:
+    st.error("Garmin account management is available only to the server owner.")
+    st.stop()
 
 st.title("⚙️ Settings")
 st.markdown("---")

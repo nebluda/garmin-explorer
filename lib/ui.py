@@ -4,12 +4,15 @@ Shared Streamlit UI fragments used across pages.
 
 import streamlit as st
 
+from lib.access import PUBLIC_READ_ONLY
 from lib.cache import sync_all_users
 from lib.garmin import get_connected_users
 
 
 def render_sync_button(label: str = "🔄 Sync now") -> None:
     """Sync button for all connected users. Reruns the page after syncing."""
+    if PUBLIC_READ_ONLY:
+        return
     connected = get_connected_users()
     if not connected:
         return
