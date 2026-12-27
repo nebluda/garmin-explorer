@@ -11,6 +11,7 @@ const shortDate=s=>+s.slice(8,10)+' '+MON[+s.slice(5,7)-1];
 const longDate=s=>DOW[dow(day(s))]+' '+shortDate(s);
 const f0=n=>Math.round(n).toLocaleString('en-GB'),f1=n=>n.toLocaleString('en-GB',{minimumFractionDigits:1,maximumFractionDigits:1});
 const hm=min=>{min=Math.round(min);return min<60?min+' min':Math.floor(min/60)+' h '+String(min%60).padStart(2,'0')};
+const stamp=t=>new Date(t).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const plural=(n,w)=>`${f0(n)} ${w}${n===1?'':'s'}`;
 const sum=(l,f)=>l.reduce((t,a)=>t+f(a),0);
@@ -41,7 +42,7 @@ const MEASURES={
 
 /* ---- state ---- */
 let D,R,NAME,TODAY,CHARTS=[];
-const S={measure:'km',month:'km',f:{who:'',type:'',year:''},sort:['start',-1],shown:50};
+const S={measure:'km',week:'km',f:{who:'',type:'',year:''},sort:['start',-1],shown:50};
 const COLORS=['#e76624','#338ced','#00a888','#c98500','#d55181','#9085e9'];
 const color=r=>COLORS[R.indexOf(r)%COLORS.length];
 const css=r=>`style="--c:${color(r)}"`;
@@ -94,37 +95,64 @@ function ribbon(next){
 function togetherChart(y){ // the current year is drawn up to the end of the quarter
  const m=MEASURES[S.measure],start=y+'-01-01',end=y===yearOf(TODAY)?TODAY:y+'-12-31',months=y===yearOf(TODAY)?Math.ceil(+TODAY.slice(5,7)/3)*3:12,len=(months===12?day(y+1+'-01-01'):day(`${y}-${String(months+1).padStart(2,'0')}-01`))-1-day(start),l=inYear(y).filter(m.use);
  const rows=R.map(r=>({r,p:cumulative(of(l,r),m.f,start,end)})),small=innerWidth<=820;
- return `<div class="legend">${R.map(r=>`<span ${css(r)}><i class="dot"></i>${esc(NAME[r])}</span>`).join('')}</div>${chart({h:small?240:340,label:`${m.t} in ${y}, running total. `+rows.map(x=>`${NAME[x.r]} ${f0(x.p.at(-1)[1])}`).join(', '),xmax:len,ymax:nice(Math.max(1,...rows.map(x=>x.p.at(-1)[1]))),start:day(end)-day(start),
+ return `<div class="legend">${R.map(r=>`<span ${css(r)}><i class="dot"></i>${esc(NAME[r])}</span>`).join('')}</div>${chart({h:small?240:340,label:`${m.t} in ${y}, running total. `+rows.map(x=>`${NAME[x.r]} ${f0(x.p.at(-1)[1])}`).join(', '),xmax:len,ymax:nice(Math.max(10,...rows.map(x=>x.p.at(-1)[1]))),start:day(end)-day(start),
   xt:MON.map((t,i)=>[day(`${y}-${String(i+1).padStart(2,'0')}-01`)-day(start),t]).filter((_,i)=>i<months&&(!small||months<=6||i%3===0)),
   series:rows.map(x=>({pts:x.p,color:color(x.r),main:1,plain:1})),
   tip:i=>[longDate(iso(day(start)+i)),...(rows[0].p[i]?rows.map(x=>[NAME[x.r],x.p[i][1]]).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`${n}: ${f0(v)} ${m.u}`):[])].join('\n')})}`}
 const measureSeg=()=>seg('measure',Object.entries(MEASURES).map(([k,m])=>[k,m.t]),S.measure);
-function yearCards(y){
- const m=MEASURES[S.measure],start=y+'-01-01',end=y===yearOf(TODAY)?TODAY:y+'-12-31',len=day(y+'-12-31')-day(start),done=day(end)-day(start);
- const now=inYear(y).filter(m.use),before=inYear(y-1).filter(m.use);
- const rows=R.map(r=>({r,a:cumulative(of(now,r),m.f,start,end),b:before.length?cumulative(of(before,r),m.f,(y-1)+'-01-01',(y-1)+'-12-31'):[]}));
- const ymax=nice(Math.max(1,...rows.flatMap(x=>[x.a.at(-1)[1],x.b.at(-1)?.[1]||0])));
- return `<div class="g3">${rows.map(({r,a,b})=>{const runs=of(now,r),t=a.at(-1)[1],ly=b[done]?.[1];
-  return `<div class="pc"><div class="r">${who(r)}<span class="big num">${f0(t)} <small>${m.u}</small></span></div><div class="meta"><span>${plural(runs.length,m.use===isRun?'run':'session')}</span><span>${hm(sum(runs,minutes))}</span>${before.length?`<span>${f0(ly??0)} by this day in ${y-1}</span>`:''}</div>${chart({label:`${NAME[r]}: ${f0(t)} ${m.u} in ${y}`,xmax:len,ymax,start:done,xt:[0,3,6,9].map(i=>[day(`${y}-${String(i+1).padStart(2,'0')}-01`)-day(start),MON[i]]),
-   series:[{pts:b,color:'#8a97a5'},{pts:a,color:color(r),main:1}],
-   tip:x=>[shortDate(iso(day(start)+x)),a[x]?`${y}: ${f0(a[x][1])} ${m.u}`:'',b[x]?`${y-1}: ${f0(b[x][1])} ${m.u}`:''].filter(Boolean).join('\n')})}</div>`}).join('')}</div>
- <p class="note">${before.length?`Grey line: ${y-1}. `:''}${m.note||''}</p>`}
+/* group totals for a year, runs only */
+function groupFacts(y){
+ const l=inYear(y).filter(isRun),types=[...RUN].map(t=>[t,l.filter(a=>a.type===t).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),other=inYear(y).filter(a=>!isRun(a));
+ const f=(v,t)=>`<div><b>${v}</b><span>${t}</span></div>`;
+ return `<div class="fact">${f(f0(sum(l,km)),'km run')}${f(f0(sum(l,effort)),'km effort')}${f(f0(l.length),'runs')}${f(f0(sum(l,minutes)/60)+' h','running')}${f(f0(sum(l,a=>a.cal)),'calories')}${f(f0(sum(l,a=>a.steps)),'steps')}${f(f0(sum(other,minutes)/60)+' h','other sports')}</div>
+ ${types.length?`<p class="note tight">All of us together. Runs: ${types.map(([t,n])=>`${f0(n)} ${{running:'outdoor',treadmill_running:'treadmill',trail_running:'trail'}[t]}`).join(', ')}.</p>`:''}`}
+/* one column per runner: the numbers behind the chart */
+function eachOfUs(y){
+ const all=inYear(y),cut=y===yearOf(TODAY)?(y-1)+TODAY.slice(4):'',before=cut?inYear(y-1).filter(a=>isRun(a)&&a.date<=cut):[];
+ const started=D.seasons.filter(s=>yearOf(s.start)===y&&s.start<=TODAY),season=started.at(-1),target=season?.target_km;
+ const runs=r=>of(all,r).filter(isRun),row=(t,f)=>`<tr><td>${t}</td>${R.map(r=>`<td class="n">${f(r)}</td>`).join('')}</tr>`;
+ return `<table class="cmp mini"><thead><tr><th></th>${R.map(r=>`<th class="n">${who(r)}</th>`).join('')}</tr></thead><tbody>
+ ${row('Km run',r=>`<b class="k">${f0(sum(runs(r),km))}</b>`)}${row('Km effort',r=>`<b class="k">${f0(sum(runs(r),effort))}</b>`)}
+ ${target?row(`Of the ${f0(target)} km target`,r=>f0(sum(runs(r).filter(a=>a.date>=season.start),km)/target*100)+'%'):''}
+ ${before.length?row(`Km by this day in ${y-1}`,r=>f0(sum(of(before,r),km))):''}
+ ${row('Runs',r=>f0(runs(r).length))}${row('Time running',r=>hm(sum(runs(r),minutes)))}${row('Climb on runs',r=>f0(sum(runs(r),a=>a.up))+' m')}${row('Time on other sports',r=>hm(sum(of(all,r).filter(a=>!isRun(a)),minutes)))}${row('Active calories, all sports',r=>f0(sum(of(all,r),a=>a.active_cal)))}</tbody></table>`}
+/* one row per runner, one bar per week */
+const WEEK={km:['Km run','km'],effort:['Km effort','km effort'],hours:['Hours, all sports','h']};
+function weekBars(y,pins=[]){
+ const w0=monday(day(y+'-01-01')),months=y===yearOf(TODAY)?Math.ceil(+TODAY.slice(5,7)/3)*3:12,end=months===12?day(y+'-12-31'):day(`${y}-${String(months+1).padStart(2,'0')}-01`)-1,n=Math.floor((end-w0)/7)+1,k=S.week,h=k==='hours',all=inYear(y);
+ const W=R.map(r=>{const b=Array.from({length:n},()=>[0,0]);of(all,r).forEach(a=>{const c=b[Math.floor((day(a.date)-w0)/7)];if(!c)return;if(h)c[isRun(a)?0:1]+=a.min/60;else if(isRun(a))c[0]+=k==='km'?a.km:effort(a)});return b});
+ const top=Math.max(1,...W.flat().map(x=>x[0]+x[1])),pos=s=>(Math.floor((day(s)-w0)/7)+.5)/n*100,u=WEEK[k][1],small=innerWidth<=820;
+ return `<div class="year">${pins.length?`<div class="pins">${pins.map((b,i)=>`<span style="left:${pos(b.d)}%" data-tip="${esc(longDate(b.d))}\nLong run on the same day">${i+1}</span>`).join('')}</div>`:''}
+ ${R.map((r,j)=>{const v=W[j].map(x=>x[0]+x[1]),best=Math.max(...v),done=Math.max(1,Math.min(n,Math.floor((Math.min(day(TODAY),end)-w0)/7)+1));return `<div class="row" ${css(r)}><div class="cap">${who(r)}<span class="muted">average ${f1(v.reduce((a,b)=>a+b,0)/done)} · best ${f1(best)} ${u}</span></div><div class="wks" tabindex="0" data-rove role="group" aria-label="${esc(NAME[r])}, ${u} per week. Use arrow keys.">${W[j].map(([a,b],i)=>`<div class="w" data-tip="Week ${isoWeek(w0+i*7)}, ${weekLabel(w0+i*7)}\n${a||b?h?`Running: ${f1(a)} h\nOther sports: ${f1(b)} h`:`${f1(a)} ${u}`:'Nothing logged'}">${b?`<i class="o" style="height:${b/top*100}%"></i>`:''}${a?`<i class="${b?'':'top'}" style="height:${a/top*100}%"></i>`:''}</div>`).join('')}</div></div>`}).join('')}
+ <div class="mx">${MON.slice(0,months).map((m,i)=>small&&months>6&&i%2?'':`<span style="left:${Math.max(0,(day(`${y}-${String(i+1).padStart(2,'0')}-01`)-w0)/7/n*100)}%">${m}</span>`).join('')}</div><p class="note">Same scale for everyone, tallest week ${f1(top)} ${u}.${h?' Lighter part: other sports.':''}</p></div>`}
+const weekSeg=()=>seg('week',Object.entries(WEEK).map(([k,v])=>[k,v[0]]),S.week);
+/* km, km effort and runs per month, with totals */
+function monthTable(y){
+ const runs=inYear(y).filter(isRun),last=y===yearOf(TODAY)?+TODAY.slice(5,7):12;
+ const c=R.map(r=>Array.from({length:last},(_,i)=>{const l=of(runs,r).filter(a=>+a.date.slice(5,7)===i+1);return {k:sum(l,km),e:sum(l,effort),n:l.length}})),top=Math.max(1,...c.flat().map(x=>x.k));
+ const cell=(x,best,bar)=>x.n?`<span class="cell ${best?'best':''}">${f0(x.k)} <small>${f0(x.e)} effort · ${plural(x.n,'run')}</small>${bar?`<i style="width:${x.k/top*100}%"></i>`:''}</span>`:'<span class="cell muted">–</span>';
+ const tot=l=>({k:sum(l,x=>x.k),e:sum(l,x=>x.e),n:sum(l,x=>x.n)});
+ return `<table class="heat"><thead><tr><th></th>${R.map(r=>`<th scope="col" style="color:var(--ink)">${who(r)}</th>`).join('')}</tr></thead><tbody>${MON.slice(0,last).map((m,i)=>`<tr><th scope="row">${m}</th>${R.map((r,j)=>`<td ${css(r)}>${cell(c[j][i],c[j][i].k===Math.max(...c[j].map(x=>x.k)),true)}</td>`).join('')}</tr>`).join('')}<tr class="tot"><th scope="row">Total</th>${c.map(l=>`<td>${cell(tot(l),true,false)}</td>`).join('')}</tr></tbody></table><p class="note">Large number: km run. Bold: biggest month.</p>`}
+const isoWeek=m=>{const y=yearOf(iso(m+3));return Math.floor((m+3-day(y+'-01-01'))/7)+1};
 function weekGrid(){
  const m0=monday(day(TODAY)),days=[0,1,2,3,4,5,6].map(i=>iso(m0+i)),small=innerWidth<=820;
- return `<div class="cal"><span></span>${days.map(d=>`<span class="h">${small?DOW[dow(day(d))][0]:longDate(d).replace(/ \w+$/,'')}</span>`).join('')}<span class="h" style="text-align:right">km</span><span class="h" style="text-align:right">effort</span>
+ return `<div class="cal"><span></span>${days.map(d=>`<span class="h">${small?DOW[dow(day(d))][0]:longDate(d).replace(/ \w+$/,'')}</span>`).join('')}${['km','effort'].map(t=>`<span class="h" style="text-align:right">${t}</span>`).join('')}${['runs','time','active kcal'].map(t=>`<span class="h only-l" style="text-align:right">${t}</span>`).join('')}
  ${R.map(r=>{const wk=of(between(D.activities,days[0],days[6]),r),runs=wk.filter(isRun);return who(r)+days.map(d=>{const l=wk.filter(a=>a.date===d),run=l.filter(isRun),n=d===TODAY?' now':'';
   if(!l.length)return `<span class="c${d>TODAY?' fut':n}"></span>`;
   const t=esc(longDate(d)+'\n'+l.map(a=>typeName(a.type)+', '+detail(a)).join('\n'));
-  return `<span class="c ${run.length?'run':'oth'}${n}" ${css(r)} data-tip="${t}" ${run.length?'':`aria-label="${esc(typeName(l[0].type))}"`}>${run.length?f0(sum(run,km)):''}</span>`}).join('')+`<span class="t num">${f0(sum(runs,km))}</span><span class="t num">${f0(sum(runs,effort))}</span>`}).join('')}</div>
- <p class="note">Numbers are km run. Outlined day: another sport. Underlined day: today.</p>`}
+  return `<span class="c ${run.length?'run':'oth'}${n}" ${css(r)} data-tip="${t}" ${run.length?'':`aria-label="${esc(typeName(l[0].type))}"`}>${run.length?f0(sum(run,km)):''}</span>`}).join('')+`<span class="t num">${f0(sum(runs,km))}</span><span class="t num">${f0(sum(runs,effort))}</span><span class="t num only-l">${runs.length}</span><span class="t num only-l">${hm(sum(runs,minutes))}</span><span class="t num only-l">${f0(sum(runs,a=>a.active_cal))}</span>`}).join('')}</div>
+ <div class="only-s small muted" style="margin-top:10px">${R.map(r=>{const l=of(between(D.activities,days[0],days[6]),r).filter(isRun);return l.length?`<div>${esc(NAME[r])}: ${plural(l.length,'run')}, ${hm(sum(l,minutes))}, ${f0(sum(l,a=>a.active_cal))} active kcal</div>`:''}).join('')}</div>
+ <p class="note">Runs only. Outlined day: another sport. Underlined day: today.</p>`}
 function pageNow(){
- const s=nextSeason(),y=yearOf(TODAY),left=s&&day(s.race_date)-day(TODAY),later=s&&D.seasons.filter(x=>x.race_date>s.race_date)[0];
+ const s=nextSeason(),y=yearOf(TODAY),any=inYear(y).length>0,left=s&&day(s.race_date)-day(TODAY),later=s&&D.seasons.filter(x=>x.race_date>s.race_date)[0];
  const goals=s?R.filter(r=>s.goals[r]):[],recent=D.activities.slice(0,10);
- return (s?`<div class="lead"><div class="d">${left||'Today'} <small>${left?`day${left===1?'':'s'} to go`:'is race day'}</small></div><div><h1>${esc(s.race)}</h1><p class="muted">${longDate(s.race_date)} ${yearOf(s.race_date)}${s.confirmed?'':', date to confirm'}.${later?` Next after that: ${esc(later.race)}, ${shortDate(later.race_date)}.`:''}</p>${goals.length?`<p class="muted">${goals.map(r=>`${esc(NAME[r])}: ${esc(s.goals[r])}`).join(' · ')}</p>`:''}</div></div>${ribbon(s)}`
+ return (s?`<div class="lead"><div class="d">${left||'Today'} <small>${left?`day${left===1?'':'s'} to go`:'is race day'}</small></div><div><h1>${esc(s.race)}</h1><p class="muted">${longDate(s.race_date)} ${yearOf(s.race_date)}${s.confirmed?'':', date to confirm'}.${later?` Next after that: ${esc(later.race)}, ${shortDate(later.race_date)}.`:''}</p><p class="muted">${TODAY<s.training_start?`Training starts ${shortDate(s.training_start)}.`:`Training day ${day(TODAY)-day(s.training_start)+1} of ${day(s.race_date)-day(s.training_start)+1}.`}${goals.length?'':' Race distances to be decided.'}</p>${goals.length?`<p class="muted">${goals.map(r=>`${esc(NAME[r])}: ${esc(s.goals[r])}`).join(' · ')}</p>`:''}</div></div>${ribbon(s)}`
   :'<div class="lead"><div><h1>No race planned</h1><p class="muted">The next one will show up here.</p></div></div>')+
- `<section><header><h2>${y} so far</h2>${measureSeg()}</header>${togetherChart(y)}<h3 style="margin:30px 0 14px">Each of us</h3>${yearCards(y)}</section>
- <section><header><h2>This week</h2></header>${weekGrid()}</section>
- <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${table(recent,false)}</section>`}
+ (any?`<section><header><h2>${y} so far</h2><a class="link small" href="#year/${y}">${y} month by month, records</a></header>${groupFacts(y)}<div class="bar"><h3>Running total</h3>${measureSeg()}</div>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}${eachOfUs(y)}</section>`:`<section><header><h2>${y} so far</h2></header><p class="empty"><b>Nothing logged in ${y} yet.</b> Totals and charts start with the first activity.${years().length?` Meanwhile, here is <a class="link" href="#year/${years()[0]}">all of ${years()[0]}</a>.`:''}</p></section>`)+
+ `<section><header><h2>This week</h2></header>${weekGrid()}</section>
+ ${any?`<section><header><h2>Week by week</h2>${weekSeg()}</header>${weekBars(y)}</section>`:''}
+ <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${table(recent,false)}</section>
+ <p class="note">Last sync: ${D.runners.map(r=>`${esc(r.name)} ${r.synced_at?stamp(r.synced_at):'never'}`).join(' · ')}</p>`}
 
 /* ---- Activities ---- */
 const COLS=[['start','When',a=>a.start],['who','Who',a=>a.who],['type','Sport',a=>typeName(a.type)],['km','Km',km],['up','Climb',a=>isWater(a)?0:a.up],['effort','Km effort',a=>effortText(a)==='–'?0:effort(a)],['min','Time',minutes],['pace','Pace',a=>isRun(a)&&a.km>=.1?a.min/a.km:Infinity],['cal','Calories',a=>a.cal]];
@@ -138,15 +166,15 @@ function table(l,sortable){
 function pageActivities(){
  const f=S.f,opt=(v,t,c)=>`<option value="${esc(v)}" ${v===c?'selected':''}>${esc(t)}</option>`;
  const types=[...new Set(D.activities.map(a=>a.type))].sort((a,b)=>typeName(a).localeCompare(typeName(b)));
- const l=D.activities.filter(a=>(!f.who||a.who===f.who)&&(!f.year||a.date.startsWith(f.year))&&(!f.type||(f.type==='runs'?isRun(a):a.type===f.type)));
+ const l=D.activities.filter(a=>(!f.who||a.who===f.who)&&(!f.year||(f.year==='week'?a.date>=iso(monday(day(TODAY))):a.date.startsWith(f.year==='month'?TODAY.slice(0,7):f.year)))&&(!f.type||(f.type==='runs'?isRun(a):a.type===f.type)));
  const key=COLS.find(c=>c[0]===S.sort[0])[2],d=S.sort[1];
  l.sort((a,b)=>{const x=key(a),y=key(b);return x===y?(a.start<b.start?1:-1):x===Infinity?1:y===Infinity?-1:x>y?d:-d});
  return `<h1>Activities</h1><div class="filters">${seg('who',[['','Everyone'],...R.map(r=>[r,esc(NAME[r])])],f.who)}
  <select data-filter="type" aria-label="Sport">${opt('','All sports',f.type)}${opt('runs','All runs',f.type)}${types.map(t=>opt(t,typeName(t),f.type)).join('')}</select>
- <select data-filter="year" aria-label="Year">${opt('','All years',f.year)}${years().map(y=>opt(String(y),y,f.year)).join('')}</select>
+ <select data-filter="year" aria-label="Period">${opt('','All time',f.year)}${opt('week','This week',f.year)}${opt('month','This month',f.year)}${years().map(y=>opt(String(y),y,f.year)).join('')}</select>
  <select class="only-s" data-filter="sort" aria-label="Sort by">${COLS.filter(c=>c[0]!=='who').map(([k,t])=>opt(k,'Sort: '+t.toLowerCase(),S.sort[0])).join('')}</select></div>
  <div class="fact"><div><b>${f0(l.length)}</b><span>${l.length===1?'activity':'activities'}</span></div><div><b>${f0(sum(l,km))}</b><span>km</span></div><div><b>${f0(sum(l.filter(a=>!isWater(a)),effort))}</b><span>km effort</span></div><div><b>${f0(sum(l,minutes)/60)} h</b><span>time</span></div></div>
- ${l.length?table(l.slice(0,S.shown),true):'<p class="empty"><b>Nothing here.</b> Try another sport or year.</p>'}
+ ${l.length?table(l.slice(0,S.shown),true):'<p class="empty"><b>Nothing here.</b> Try another sport or period.</p>'}
  ${l.length>S.shown?`<button class="more" data-more>Show ${Math.min(100,l.length-S.shown)} more of ${f0(l.length-S.shown)}</button>`:''}
  <p class="note">Km effort is distance plus 1 km for every 100 m of climb. Water sports have none, because GPS invents climb on water.</p>`}
 
@@ -158,14 +186,9 @@ function pageYear(y){
  const monthsOf=(l,f)=>MON.map((_,i)=>sum(l.filter(a=>+a.date.slice(5,7)===i+1),f));
  const weeksOf=l=>{const m={};l.forEach(a=>{const w=monday(day(a.date));m[w]=(m[w]||0)+a.km});return Object.entries(m).map(([w,v])=>({w:+w,v})).sort((a,b)=>b.v-a.v)};
  const Y=Object.fromEntries(R.map(r=>{const a=of(all,r),u=of(runs,r);return [r,{all:a,runs:u,months:monthsOf(u,km),weeks:weeksOf(u),days:new Set(a.map(x=>x.date)).size}]}));
- /* hours per week */
- const w0=monday(day(y+'-01-01')),n=Math.floor((day(y+'-12-31')-w0)/7)+1;
- const W=R.map(r=>{const b=Array.from({length:n},()=>[0,0]);Y[r].all.forEach(a=>b[Math.floor((day(a.date)-w0)/7)][isRun(a)?0:1]+=a.min/60);return b}),top=Math.max(1,...W.flat().map(x=>x[0]+x[1]));
  /* long runs on the same day, about the same distance: races and big days out */
  const together=[...new Set(runs.map(a=>a.date))].map(d=>({d,rows:R.map(r=>maxBy(of(runs.filter(a=>a.date===d),r),km))})).filter(x=>R.length>1&&x.rows.every(a=>a&&a.km>=15)&&Math.max(...x.rows.map(km))-Math.min(...x.rows.map(km))<2).sort((a,b)=>b.rows[0].km-a.rows[0].km).slice(0,4).sort((a,b)=>a.d<b.d?-1:1);
- const pos=s=>(Math.floor((day(s)-w0)/7)+.5)/n*100;
- const short=r=>{const v=Y[r],bm=Math.max(...v.months),o=SPORTS.map(s=>({s,h:sum(v.all.filter(a=>s.t.includes(a.type)),minutes)/60})).sort((a,b)=>b.h-a.h)[0];
-  return [bm?`Biggest running month: ${MON[v.months.indexOf(bm)]}, ${f0(bm)} km.`:'No runs this year.',v.runs.length?`${f0(sum(v.runs,a=>a.up))} m climbed on runs.`:'',o.h>=1?`Most time on another sport: ${o.s.n.toLowerCase()}, ${f0(o.h)} hours.`:''].filter(Boolean).join(' ')};
+
  /* records */
  const rec=[],add=(l,a,v)=>a&&rec.push({l,r:a.who,v:v(a),d:longDate(a.date)}),kind=t=>all.filter(a=>t.includes(a.type));
  add('Longest run',maxBy(runs,km),a=>f1(a.km)+' km');add('Most km effort in one run',maxBy(runs,effort),a=>f1(effort(a))+' km');add('Most climb in one run',maxBy(runs,a=>a.up),a=>f0(a.up)+' m');add('Longest time on a run',maxBy(runs,minutes),a=>hm(a.min));
@@ -173,20 +196,14 @@ function pageYear(y){
  if(bw)rec.push({l:'Biggest running week',r:bw,v:f1(Y[bw].weeks[0].v)+' km',d:weekLabel(Y[bw].weeks[0].w)});
  if(runs.length){const v=Math.max(...Y[bmr].months);rec.push({l:'Biggest running month',r:bmr,v:f0(v)+' km',d:MON[Y[bmr].months.indexOf(v)]})}
  add('Biggest ski tour',maxBy(kind(['backcountry_skiing']),a=>a.up),a=>f0(a.up)+' m');add('Longest open-water swim',maxBy(kind(['open_water_swimming']),km),a=>f1(a.km)+' km');
- /* months */
- const MM={km:['Km',km,f0],effort:['Km effort',effort,f0],runs:['Runs',()=>1,f0]},mf=MM[S.month],mv=Object.fromEntries(R.map(r=>[r,monthsOf(Y[r].runs,mf[1])])),mmax=Math.max(1,...R.flatMap(r=>mv[r]));
  const known=new Set(SPORTS.flatMap(s=>s.t)),rest=other.filter(a=>!known.has(a.type)),ys=years();
  const weeks=R.flatMap(r=>Y[r].weeks.slice(0,3).map((w,i)=>({...w,r,i})));
- return `<h1>${y} Wrapped</h1><p class="muted" style="margin-top:6px">${over?'The whole year.':`So far, up to ${shortDate(TODAY)}.`}${ys.length>1?` Other years: ${ys.filter(x=>x!==y).map(x=>`<a class="link" href="#year/${x}">${x}</a>`).join(', ')}`:''}</p>
- <div class="fact"><div><b>${f0(sum(runs,km))} km</b><span>run between us</span></div><div><b>${f0(sum(runs,effort))}</b><span>km effort on runs</span></div><div><b>${f0(runs.length)}</b><span>runs</span></div><div><b>${f0(sum(runs,minutes)/60)} h</b><span>running</span></div><div><b>${f0(sum(other,minutes)/60)} h</b><span>everything else</span></div></div>
- <section><header><h2>Running total</h2>${measureSeg()}</header>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}</section>
- <section class="year"><header><h2>Week by week</h2><div class="legend"><span><i class="sw"></i>Running</span><span><i class="sw o"></i>Other sports</span></div></header>
- ${together.length?`<div class="pins">${together.map((b,i)=>`<span style="left:${pos(b.d)}%" data-tip="${esc(longDate(b.d))}\nLong run on the same day">${i+1}</span>`).join('')}</div>`:''}
- ${R.map((r,j)=>`<div class="row" ${css(r)}><div class="cap">${who(r)}<span class="muted"><b style="color:var(--ink)">${f0(sum(Y[r].runs,km))} km</b> · ${f0(sum(Y[r].runs,effort))} km effort · ${plural(Y[r].runs.length,'run')} · active on ${plural(Y[r].days,'day')}</span></div><div class="wks" tabindex="0" data-rove role="group" aria-label="${esc(NAME[r])}, hours per week. Use arrow keys.">${W[j].map(([a,b],i)=>`<div class="w" data-tip="${weekLabel(w0+i*7)}\n${a||b?`Running: ${f1(a)} h\nOther sports: ${f1(b)} h`:'Nothing logged'}">${b?`<i class="o" style="height:${b/top*100}%"></i>`:''}${a?`<i class="${b?'':'top'}" style="height:${a/top*100}%"></i>`:''}</div>`).join('')}</div></div>`).join('')}
- <div class="mx">${MON.map((m,i)=>`<span class="${i%2?'only-l':''}" style="left:${Math.max(0,(day(`${y}-${String(i+1).padStart(2,'0')}-01`)-w0)/7/n*100)}%">${m}</span>`).join('')}</div><p class="note">Bar height is hours per week, same scale for everyone. The tallest is ${f1(top)} h.</p></section>
+ return `<h1>${y}${over||TODAY.slice(5,7)==='12'?' Wrapped':' so far'}</h1><p class="muted" style="margin-top:6px">${over?'The whole year.':`So far, up to ${shortDate(TODAY)}.`}${ys.length>1?` Other years: ${ys.filter(x=>x!==y).map(x=>`<a class="link" href="#year/${x}">${x}</a>`).join(', ')}`:''}</p>
+ <div style="height:14px"></div>${groupFacts(y)}
+ <section><header><h2>Running total</h2>${measureSeg()}</header>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}${eachOfUs(y)}</section>
+ <section><header><h2>Week by week</h2>${weekSeg()}</header>${weekBars(y,together)}</section>
  ${together.length?`<section><header><h2>Long runs on the same day</h2><span class="muted small">Watch times, not official results</span></header><div class="g2">${together.map((b,i)=>`<div><h3>${i+1}. ${longDate(b.d)}</h3><table><tbody>${b.rows.map(a=>`<tr><td>${who(a.who)}</td><td class="n">${f1(a.km)} km</td><td class="n">${f1(effort(a))} effort</td><td class="n"><b>${hm(a.min)}</b></td></tr>`).join('')}</tbody></table></div>`).join('')}</div></section>`:''}
- <section><header><h2>In short</h2></header><div class="g3">${R.map(r=>`<div>${who(r)}<p style="margin-top:6px">${short(r)}</p></div>`).join('')}</div></section>
- <section><header><h2>Running by month</h2>${seg('month',Object.entries(MM).map(([k,v])=>[k,v[0]]),S.month)}</header><table class="heat"><thead><tr><th></th>${R.map(r=>`<th scope="col" style="color:var(--ink)">${who(r)}</th>`).join('')}</tr></thead><tbody>${MON.map((m,i)=>`<tr><th scope="row">${m}</th>${R.map(r=>{const v=mv[r][i];return `<td ${css(r)}>${v?`<span class="cell ${v===Math.max(...mv[r])?'best':''}">${mf[2](v)}<i style="width:${v/mmax*100}%"></i></span>`:'<span class="cell muted">–</span>'}</td>`}).join('')}</tr>`).join('')}</tbody></table><p class="note">Bold is each runner’s biggest month.</p></section>
+ <section><header><h2>Month by month</h2></header>${monthTable(y)}</section>
  <section><div class="g2"><div><h2 style="margin-bottom:14px">Records</h2><table><tbody>${rec.map(x=>`<tr><td>${x.l}<span class="muted small" style="display:block">${x.d}</span></td><td>${who(x.r)}</td><td class="n"><b>${x.v}</b></td></tr>`).join('')}</tbody></table></div><div><h2 style="margin-bottom:14px">Best three weeks each</h2><table><tbody>${weeks.map(w=>`<tr><td>${w.i?'':who(w.r)}</td><td>${weekLabel(w.w)}</td><td class="n"><b>${f1(w.v)} km</b></td></tr>`).join('')}</tbody></table><p class="note">Running km, Monday to Sunday.</p></div></div></section>
  <section><header><h2>Other sports</h2></header><div class="sp"><div class="hd"><span></span>${R.map(who).join('')}</div>${SPORTS.filter(s=>kind(s.t).length).map(s=>{const by=R.map(r=>{const l=of(kind(s.t),r);return {n:l.length,v:sum(l,s.f),m:sum(l,minutes)}}),m=Math.max(...by.map(x=>x.v)),f=m<100?f1:f0;return `<div><span><b>${s.n}</b><span class="sub">${s.u}</span></span>${by.map(x=>x.n?`<span class="v ${x.v===m?'lead_':''}">${f(x.v)}<span class="sub" style="font-weight:400">${plural(x.n,'session')}<span class="only-l" style="display:inline">, ${hm(x.m)}</span></span></span>`:'<span class="muted">–</span>').join('')}</div>`}).join('')}</div>${rest.length?`<p class="note">Another ${plural(rest.length,'session')} (gym, boats and unlabelled) add ${f0(sum(rest,minutes)/60)} hours.</p>`:''}</section>`}
 
@@ -228,5 +245,5 @@ fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status
  D=d;R=d.runners.map(r=>r.key);NAME=Object.fromEntries(d.runners.map(r=>[r.key,r.name]));
  const now=new Date(),p=new URLSearchParams(location.search).get('today');
  TODAY=/^\d{4}-\d\d-\d\d$/.test(p)?p:`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
- document.getElementById('synced').textContent='Updated '+new Date(d.generated_at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+ document.getElementById('synced').textContent='Updated '+stamp(d.generated_at);
  render()}).catch(e=>{console.error(e);document.getElementById('main').innerHTML='<h1>Could not load the data</h1><p class="muted">Reload the page. If it keeps failing, the last sync may have gone wrong.</p>'});

@@ -25,6 +25,7 @@ def test_export(tmp_path, monkeypatch):
                 "duration": 5400,
                 "calories": 800,
                 "bmrCalories": 100,
+                "steps": 9000,
                 "startTimeLocal": "2027-01-01 08:15:30",
             }
         ],
@@ -35,12 +36,12 @@ def test_export(tmp_path, monkeypatch):
     for private in ("secret", "Secret", "Private", "46.5", "activityName"):
         assert private not in text
     data = json.loads(text)
-    assert data["runners"] == [{"key": "jeff", "name": "Jeff"}]
+    assert data["runners"] == [{"key": "jeff", "name": "Jeff", "synced_at": None}]
     assert data["activities"] == [
         {
             "who": "jeff", "start": "2027-01-01 08:15", "type": "trail_running",
             "m": 12340, "up": 512, "s": 5400, "cal": 800, "active_cal": 700,
-            "leg": False,
+            "steps": 9000, "leg": False,
         }
     ]
     assert stat.S_IMODE(path.stat().st_mode) == 0o644

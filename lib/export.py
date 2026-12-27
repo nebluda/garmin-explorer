@@ -18,12 +18,24 @@ logger = logging.getLogger(__name__)
 SITE_DATA = Path(__file__).parent.parent / "site" / "data.json"
 
 
+def _utc_iso(value: str | None) -> str | None:
+    """last_synced_at is stored in server local time without a zone."""
+    if not value:
+        return None
+    local = datetime.fromisoformat(value).astimezone()
+    return local.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
 def build_site_data() -> dict:
     """Public snapshot of runners, seasons and activities (newest first)."""
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "runners": [
-            {"key": u["name"], "name": u["name"].replace("_", " ").title()}
+            {
+                "key": u["name"],
+                "name": u["name"].replace("_", " ").title(),
+                "synced_at": _utc_iso(u["last_synced_at"]),
+            }
             for u in get_all_users()
         ],
         "seasons": [
@@ -33,6 +45,7 @@ def build_site_data() -> dict:
                 "race_date": s.race_date.isoformat(),
                 "confirmed": s.race_date_confirmed,
                 "start": s.start.isoformat(),
+                "training_start": s.training_start.isoformat(),
                 "target_km": s.target_km,
                 "goals": s.goals,
             }
@@ -48,6 +61,7 @@ def build_site_data() -> dict:
                 "s": round(a["duration_s"] or 0),
                 "cal": a["calories"] or 0,
                 "active_cal": a["active_calories"] or 0,
+                "steps": a["steps"] or 0,
                 "leg": a["parent_garmin_id"] is not None,
             }
             for a in get_cached_activities(limit=None)
