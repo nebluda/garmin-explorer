@@ -38,8 +38,16 @@ www.nebluda.com {
         file_server
     }
 
+    # Home page, deployed from its own repository
     handle {
-        respond 404
+        root * /srv/nebluda/home
+        header {
+            Content-Security-Policy "default-src 'none'; style-src 'self'; img-src data:; base-uri 'none'; frame-ancestors 'none'"
+            Referrer-Policy "no-referrer"
+            X-Content-Type-Options "nosniff"
+            Cache-Control "no-cache"
+        }
+        file_server
     }
 }
 

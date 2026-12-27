@@ -53,6 +53,10 @@ ssh "$SERVER" "chown -R garmin:garmin ${APP_DIR}"
 echo "==> Installing dependencies..."
 ssh "$SERVER" "sudo -u garmin bash -c 'cd ${APP_DIR} && /usr/local/bin/uv sync --no-dev 2>&1 | tail -5'"
 
+# Cloudflare caches CSS and JS for hours: give each version its own URL
+VERSION=$(cat site/app.js site/app.css | shasum | cut -c1-8)
+ssh "$SERVER" "sed -i -E 's/(app\\.(js|css))\"/\\1?v=${VERSION}\"/' ${APP_DIR}/site/index.html"
+
 echo "==> Building site data..."
 ssh "$SERVER" "sudo -u garmin bash -c 'cd ${APP_DIR} && /usr/local/bin/uv run python scripts/export_site.py'"
 
