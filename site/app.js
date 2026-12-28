@@ -147,6 +147,23 @@ function weekGrid(){
   return `<span class="c ${run.length?'run':'oth'}${n}" ${css(r)} data-tip="${t}" ${run.length?'':`aria-label="${esc(typeName(l[0].type))}"`}>${run.length?f0(sum(run,km)):''}</span>`}).join('')+`<span class="t num">${f0(sum(runs,km))}</span><span class="t num">${f0(sum(runs,effort))}</span><span class="t num only-l">${runs.length}</span><span class="t num only-l">${hm(sum(runs,minutes))}</span><span class="t num only-l">${f0(sum(runs,a=>a.active_cal))}</span>`}).join('')}</div>
  <div class="only-s small muted" style="margin-top:10px">${R.map(r=>{const l=of(between(D.activities,days[0],days[6]),r).filter(isRun);return l.length?`<div>${esc(NAME[r])}: ${plural(l.length,'run')}, ${hm(sum(l,minutes))}, ${f0(sum(l,a=>a.active_cal))} active kcal</div>`:''}).join('')}</div>
  <p class="note">Runs only. Outlined day: another sport. Underlined day: today.</p>`}
+/* one square per day, weeks as columns, Monday on top */
+function calendar(from,to){
+ const w0=monday(day(from)),a=day(from),b=day(to),today=day(TODAY),n=Math.floor((b-w0)/7)+1,small=innerWidth<=820;
+ const months=[];for(let d=a;d<=b;d++){const s=iso(d);if(s.slice(8)==='01')months.push([Math.floor((d-w0)/7),MON[+s.slice(5,7)-1]])}
+ return `<div class="days" style="--n:${n}">${R.map(r=>{
+  const by={};of(between(D.activities,from,to),r).forEach(x=>(by[day(x.date)]??=[]).push(x));
+  let best=0,run=0,cells='';
+  for(let d=w0;d<w0+n*7;d++){
+   const l=by[d];if(d>=a&&d<=b){run=l?run+1:0;best=Math.max(best,run)}
+   if(d<a||d>b||d>today){cells+='<i class="off"></i>';continue}
+   if(!l){cells+=`<i data-tip="${longDate(iso(d))}\nRest day"></i>`;continue}
+   const t=sum(l,minutes),level=t<30?1:t<60?2:t<120?3:4;
+   cells+=`<i class="l${level}${l.some(isRun)?'':' oth'}" data-tip="${esc(longDate(iso(d))+'\n'+l.map(x=>typeName(x.type)+', '+detail(x)).join('\n'))}"></i>`}
+  const active=Object.keys(by).length;
+  return `<div class="row" ${css(r)}><div class="cap">${who(r)}<span class="muted">${plural(active,'active day')} · longest streak ${plural(best,'day')}</span></div><div class="grid" tabindex="0" data-rove="7" role="group" aria-label="${esc(NAME[r])}: ${plural(active,'active day')}. Use arrow keys to read each day.">${cells}</div></div>`}).join('')}
+ <div class="mx">${months.map(([w,t],i)=>(small&&i%2)||w>n-3?'':`<span style="left:${w/n*100}%">${t}</span>`).join('')}</div></div>
+ <div class="legend"><span><i class="sq" style="background:${color(R[0])}"></i>Ran that day, in each runner’s colour</span><span><i class="sq" style="background:var(--oth)"></i>Another sport only</span><span><i class="sq l1"></i><i class="sq l2"></i><i class="sq l3"></i><i class="sq l4"></i>Under 30 min, 1 h, 2 h, more</span></div>`}
 function pageNow(){
  const s=nextSeason(),y=yearOf(TODAY),any=inYear(y).length>0,left=s&&day(s.race_date)-day(TODAY),later=s&&D.seasons.filter(x=>x.race_date>s.race_date)[0];
  const goals=s?R.filter(r=>s.goals[r]):[],recent=D.activities.slice(0,10);
@@ -155,6 +172,7 @@ function pageNow(){
  (any?`<section><header><h2>${y} so far</h2><a class="link small" href="#year/${y}">${y} month by month, records</a></header>${groupFacts(y)}<div class="bar"><h3>Running total</h3>${measureSeg()}</div>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}${eachOfUs(y)}</section>`:`<section><header><h2>${y} so far</h2></header><p class="empty"><b>Nothing logged in ${y} yet.</b> Totals and charts start with the first activity.${years().length?` Meanwhile, here is <a class="link" href="#year/${years()[0]}">all of ${years()[0]}</a>.`:''}</p></section>`)+
  `<section><header><h2>This week</h2></header>${weekGrid()}</section>
  ${any?`<section><header><h2>Week by week</h2>${weekSeg()}</header>${weekBars(y)}</section>`:''}
+ <section><header><h2>Day by day</h2><span class="muted small">Last 12 months</span></header>${calendar(iso(monday(day(TODAY))-52*7),TODAY)}</section>
  <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${table(recent,false)}</section>
  <p class="note">Last sync: ${D.runners.map(r=>`${esc(r.name)} ${r.synced_at?stamp(r.synced_at):'never'}`).join(' · ')}</p>`}
 
@@ -206,6 +224,7 @@ function pageYear(y){
  <div style="height:14px"></div>${groupFacts(y)}
  <section><header><h2>Running total</h2>${measureSeg()}</header>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}${eachOfUs(y)}</section>
  <section><header><h2>Week by week</h2>${weekSeg()}</header>${weekBars(y,together)}</section>
+ <section><header><h2>Day by day</h2></header>${calendar(y+'-01-01',y+'-12-31')}</section>
  ${together.length?`<section><header><h2>Long runs on the same day</h2><span class="muted small">Watch times, not official results</span></header><div class="g2">${together.map((b,i)=>`<div><h3>${i+1}. ${longDate(b.d)}</h3><table><tbody>${b.rows.map(a=>`<tr><td>${who(a.who)}</td><td class="n">${f1(a.km)} km</td><td class="n">${f1(effort(a))} effort</td><td class="n"><b>${hm(a.min)}</b></td></tr>`).join('')}</tbody></table></div>`).join('')}</div></section>`:''}
  <section><header><h2>Month by month</h2></header>${monthTable(y)}</section>
  <section><div class="g2"><div><h2 style="margin-bottom:14px">Records</h2><table><tbody>${rec.map(x=>`<tr><td>${x.l}<span class="muted small" style="display:block">${x.d}</span></td><td>${who(x.r)}</td><td class="n"><b>${x.v}</b></td></tr>`).join('')}</tbody></table></div><div><h2 style="margin-bottom:14px">Best three weeks each</h2><table><tbody>${weeks.map(w=>`<tr><td>${w.i?'':who(w.r)}</td><td>${weekLabel(w.w)}</td><td class="n"><b>${f1(w.v)} km</b></td></tr>`).join('')}</tbody></table><p class="note">Running km, Monday to Sunday.</p></div></div></section>
@@ -246,7 +265,7 @@ document.addEventListener('change',e=>{const k=e.target.dataset.filter;if(!k)ret
 document.addEventListener('pointermove',e=>{if(e.target.closest?.('.chart'))return;const m=e.target.closest?.('[data-tip]');tip(m?.dataset.tip,e.clientX,e.clientY)});
 document.addEventListener('focusin',e=>{if(e.target.matches('[data-rove]:focus-visible'))rove(e.target,e.target._i||0)});
 document.addEventListener('focusout',e=>{if(e.target.matches('[data-rove]')){e.target.querySelectorAll('.on').forEach(m=>m.classList.remove('on'));tip()}});
-document.addEventListener('keydown',e=>{if(!e.target.matches('[data-rove]'))return;const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();rove(e.target,(e.target._i||0)+k)}});
+document.addEventListener('keydown',e=>{if(!e.target.matches('[data-rove]'))return;const w=+e.target.dataset.rove||1,k={ArrowLeft:-w,ArrowRight:w,...(w>1?{ArrowUp:-1,ArrowDown:1}:{})}[e.key];if(k){e.preventDefault();rove(e.target,(e.target._i||0)+k)}});
 let width=innerWidth;addEventListener('resize',()=>{if(D&&innerWidth!==width){width=innerWidth;render()}});
 addEventListener('hashchange',()=>{if(D){render();scrollTo(0,0)}});
 fetch('data.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{

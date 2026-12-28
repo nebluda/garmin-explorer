@@ -11,6 +11,9 @@ http://www.nebluda.com {
 
 www.nebluda.com {
     redir /fake-sporter /fake-sporter/ 308
+    # Easy-to-guess spellings
+    @sporter path /fakesporter /fakesporter/ /fakesporters /fakesporters/ /fake-sporters /fake-sporters/
+    redir @sporter /fake-sporter/ 302
     redir /routes /routes/ 308
 
     handle_path /routes/* {
