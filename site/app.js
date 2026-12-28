@@ -42,7 +42,7 @@ const MEASURES={
 
 /* ---- state ---- */
 let D,R,NAME,TODAY,CHARTS=[];
-const S={measure:'km',week:'km',f:{who:'',type:'',year:''},sort:['start',-1],shown:50};
+const S={measure:'km',week:'km',f:{who:'',types:null,year:''},pick:false,sort:['start',-1],shown:50};
 const COLORS=['#e76624','#338ced','#00a888','#c98500','#d55181','#9085e9'];
 const color=r=>COLORS[R.indexOf(r)%COLORS.length];
 const css=r=>`style="--c:${color(r)}"`;
@@ -111,8 +111,12 @@ function eachOfUs(y){
  const all=inYear(y),cut=y===yearOf(TODAY)?(y-1)+TODAY.slice(4):'',before=cut?inYear(y-1).filter(a=>isRun(a)&&a.date<=cut):[];
  const started=D.seasons.filter(s=>yearOf(s.start)===y&&s.start<=TODAY),season=started.at(-1),target=season?.target_km;
  const runs=r=>of(all,r).filter(isRun),row=(t,f)=>`<tr><td>${t}</td>${R.map(r=>`<td class="n">${f(r)}</td>`).join('')}</tr>`;
- return `<table class="cmp mini"><thead><tr><th></th>${R.map(r=>`<th class="n">${who(r)}</th>`).join('')}</tr></thead><tbody>
- ${row('Km run',r=>`<b class="k">${f0(sum(runs(r),km))}</b>`)}${row('Km effort',r=>`<b class="k">${f0(sum(runs(r),effort))}</b>`)}
+ const seasonal=(r,f)=>sum(runs(r).filter(a=>!season||a.date>=season.start),f),max=Math.max(1,(target||0)*1.05,...R.map(r=>seasonal(r,effort)));
+ const bar=(r,f,t,c)=>`<div class="hb"><span class="muted small">${t}</span><span class="tr"><i class="${c}" style="width:${seasonal(r,f)/max*100}%"></i></span><b class="num">${f0(seasonal(r,f))}</b></div>`;
+ const several=started.length>1;
+ return `<h3 style="margin:26px 0 12px">Distance and effort${several?`, ${esc(season.name)}`:''}</h3><div class="g3 dist">${R.map(r=>`<div ${css(r)}>${who(r)}<div class="hbs">${bar(r,km,'Km','')}${bar(r,effort,'Effort','o')}${target?`<div class="hb tl"><span></span><span class="tr"><u style="left:${target/max*100}%" title="Target: ${f0(target)} km"></u></span><b></b></div>`:''}</div></div>`).join('')}</div>${target?`<p class="note">White line: ${f0(target)} km target.</p>`:''}
+ <table class="cmp mini"><thead><tr><th></th>${R.map(r=>`<th class="n">${who(r)}</th>`).join('')}</tr></thead><tbody>
+ ${several?row(`Km run, all of ${y}`,r=>f0(sum(runs(r),km)))+row(`Km effort, all of ${y}`,r=>f0(sum(runs(r),effort))):''}
  ${target?row(`Of the ${f0(target)} km target`,r=>f0(sum(runs(r).filter(a=>a.date>=season.start),km)/target*100)+'%'):''}
  ${before.length?row(`Km by this day in ${y-1}`,r=>f0(sum(of(before,r),km))):''}
  ${row('Runs',r=>f0(runs(r).length))}${row('Time running',r=>hm(sum(runs(r),minutes)))}${row('Climb on runs',r=>f0(sum(runs(r),a=>a.up))+' m')}${row('Time on other sports',r=>hm(sum(of(all,r).filter(a=>!isRun(a)),minutes)))}${row('Active calories, all sports',r=>f0(sum(of(all,r),a=>a.active_cal)))}</tbody></table>`}
@@ -166,11 +170,11 @@ function table(l,sortable){
 function pageActivities(){
  const f=S.f,opt=(v,t,c)=>`<option value="${esc(v)}" ${v===c?'selected':''}>${esc(t)}</option>`;
  const types=[...new Set(D.activities.map(a=>a.type))].sort((a,b)=>typeName(a).localeCompare(typeName(b)));
- const l=D.activities.filter(a=>(!f.who||a.who===f.who)&&(!f.year||(f.year==='week'?a.date>=iso(monday(day(TODAY))):a.date.startsWith(f.year==='month'?TODAY.slice(0,7):f.year)))&&(!f.type||(f.type==='runs'?isRun(a):a.type===f.type)));
+ const RUNS=types.filter(t=>RUN.has(t)),l=D.activities.filter(a=>(!f.who||a.who===f.who)&&(!f.year||(f.year==='week'?a.date>=iso(monday(day(TODAY))):a.date.startsWith(f.year==='month'?TODAY.slice(0,7):f.year)))&&(!f.types||f.types.has(a.type)));
  const key=COLS.find(c=>c[0]===S.sort[0])[2],d=S.sort[1];
  l.sort((a,b)=>{const x=key(a),y=key(b);return x===y?(a.start<b.start?1:-1):x===Infinity?1:y===Infinity?-1:x>y?d:-d});
  return `<h1>Activities</h1><div class="filters">${seg('who',[['','Everyone'],...R.map(r=>[r,esc(NAME[r])])],f.who)}
- <select data-filter="type" aria-label="Sport">${opt('','All sports',f.type)}${opt('runs','All runs',f.type)}${types.map(t=>opt(t,typeName(t),f.type)).join('')}</select>
+ <details class="pick" ${S.pick?'open':''}><summary>${!f.types?'All sports':!f.types.size?'No sport chosen':f.types.size===RUNS.length&&RUNS.every(t=>f.types.has(t))?'All runs':f.types.size===1?esc(typeName([...f.types][0])):`${f.types.size} sports`}</summary><div class="menu"><span class="seg"><button data-types="all">All</button><button data-types="runs">All runs</button><button data-types="none">None</button></span><div class="opts">${types.map(t=>`<label><input type="checkbox" data-type="${esc(t)}" ${!f.types||f.types.has(t)?'checked':''}>${esc(typeName(t))} <span class="muted">${f0(D.activities.filter(a=>a.type===t).length)}</span></label>`).join('')}</div></div></details>
  <select data-filter="year" aria-label="Period">${opt('','All time',f.year)}${opt('week','This week',f.year)}${opt('month','This month',f.year)}${years().map(y=>opt(String(y),y,f.year)).join('')}</select>
  <select class="only-s" data-filter="sort" aria-label="Sort by">${COLS.filter(c=>c[0]!=='who').map(([k,t])=>opt(k,'Sort: '+t.toLowerCase(),S.sort[0])).join('')}</select></div>
  <div class="fact"><div><b>${f0(l.length)}</b><span>${l.length===1?'activity':'activities'}</span></div><div><b>${f0(sum(l,km))}</b><span>km</span></div><div><b>${f0(sum(l.filter(a=>!isWater(a)),effort))}</b><span>km effort</span></div><div><b>${f0(sum(l,minutes)/60)} h</b><span>time</span></div></div>
@@ -232,7 +236,12 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.set){if(d.set==='who'){S.f.who=d.val;S.shown=50}else S[d.set]=d.val;keepFocus(`[data-set="${d.set}"][data-val="${d.val}"]`)}
  else if(d.sort){S.sort=[d.sort,S.sort[0]===d.sort?-S.sort[1]:['who','type','pace'].includes(d.sort)?1:-1];keepFocus(`[data-sort="${d.sort}"]`)}
+ else if(d.types){S.f.types={all:null,runs:new Set(D.activities.filter(isRun).map(a=>a.type)),none:new Set()}[d.types];S.shown=50;keepFocus(`[data-types="${d.types}"]`)}
  else if('more' in d){S.shown+=100;keepFocus('[data-more]')}});
+document.addEventListener('toggle',e=>{if(e.target.matches?.('.pick'))S.pick=e.target.open},true);
+document.addEventListener('click',e=>{const p=document.querySelector('.pick[open]');if(p&&e.target.isConnected&&!p.contains(e.target))p.open=false});
+document.addEventListener('keydown',e=>{const p=document.querySelector('.pick[open]');if(e.key==='Escape'&&p){p.open=false;p.querySelector('summary').focus()}});
+document.addEventListener('change',e=>{const t=e.target.dataset.type;if(!t)return;const all=new Set(D.activities.map(a=>a.type)),c=S.f.types?new Set(S.f.types):new Set(all);if(e.target.checked)c.add(t);else c.delete(t);S.f.types=c.size===all.size?null:c;S.shown=50;keepFocus(`[data-type="${t}"]`)});
 document.addEventListener('change',e=>{const k=e.target.dataset.filter;if(!k)return;if(k==='sort')S.sort=[e.target.value,['type','pace'].includes(e.target.value)?1:-1];else S.f[k]=e.target.value;S.shown=50;keepFocus(`[data-filter="${k}"]`)});
 document.addEventListener('pointermove',e=>{if(e.target.closest?.('.chart'))return;const m=e.target.closest?.('[data-tip]');tip(m?.dataset.tip,e.clientX,e.clientY)});
 document.addEventListener('focusin',e=>{if(e.target.matches('[data-rove]:focus-visible'))rove(e.target,e.target._i||0)});
