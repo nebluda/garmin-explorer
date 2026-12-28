@@ -104,7 +104,7 @@ const measureSeg=()=>seg('measure',Object.entries(MEASURES).map(([k,m])=>[k,m.t]
 function groupFacts(y){
  const l=inYear(y).filter(isRun),types=[...RUN].map(t=>[t,l.filter(a=>a.type===t).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]),other=inYear(y).filter(a=>!isRun(a));
  const f=(v,t)=>`<div><b>${v}</b><span>${t}</span></div>`;
- return `<div class="fact">${f(f0(sum(l,km)),'km run')}${f(f0(sum(l,effort)),'km effort')}${f(f0(l.length),'runs')}${f(f0(sum(l,minutes)/60)+' h','running')}${f(f0(sum(l,a=>a.cal)),'calories')}${f(f0(sum(l,a=>a.steps)),'steps')}${f(f0(sum(other,minutes)/60)+' h','other sports')}</div>
+ return `<div class="fact">${f(f0(sum(l,km)),'km run')}${f(f0(sum(l,effort)),'km effort')}${f(f0(l.length),l.length===1?'run':'runs')}${f(f0(sum(l,minutes)/60)+' h','running')}${f(f0(sum(l,a=>a.cal)),'calories')}${f(f0(sum(l,a=>a.steps)),'steps')}${f(f0(sum(other,minutes)/60)+' h','other sports')}</div>
  ${types.length?`<p class="note tight">All of us together. Runs: ${types.map(([t,n])=>`${f0(n)} ${{running:'outdoor',treadmill_running:'treadmill',trail_running:'trail'}[t]}`).join(', ')}.</p>`:''}`}
 /* one column per runner: the numbers behind the chart */
 function eachOfUs(y){
@@ -156,7 +156,8 @@ function calendar(from,to){
   let best=0,run=0,cells='';
   for(let d=w0;d<w0+n*7;d++){
    const l=by[d];if(d>=a&&d<=b){run=l?run+1:0;best=Math.max(best,run)}
-   if(d<a||d>b||d>today){cells+='<i class="off"></i>';continue}
+   if(d<a||d>b){cells+='<i class="off"></i>';continue}
+   if(d>today){cells+='<i class="fut"></i>';continue}
    if(!l){cells+=`<i data-tip="${longDate(iso(d))}\nRest day"></i>`;continue}
    const t=sum(l,minutes),level=t<30?1:t<60?2:t<120?3:4;
    cells+=`<i class="l${level}${l.some(isRun)?'':' oth'}" data-tip="${esc(longDate(iso(d))+'\n'+l.map(x=>typeName(x.type)+', '+detail(x)).join('\n'))}"></i>`}
@@ -166,14 +167,14 @@ function calendar(from,to){
  <div class="legend"><span><i class="sq" style="background:${color(R[0])}"></i>Ran that day, in each runner’s colour</span><span><i class="sq" style="background:var(--oth)"></i>Another sport only</span><span><i class="sq l1"></i><i class="sq l2"></i><i class="sq l3"></i><i class="sq l4"></i>Under 30 min, 1 h, 2 h, more</span></div>`}
 function pageNow(){
  const s=nextSeason(),y=yearOf(TODAY),any=inYear(y).length>0,left=s&&day(s.race_date)-day(TODAY),later=s&&D.seasons.filter(x=>x.race_date>s.race_date)[0];
- const goals=s?R.filter(r=>s.goals[r]):[],recent=D.activities.slice(0,10);
+ const goals=s?R.filter(r=>s.goals[r]):[],recent=inYear(y).slice(0,10);
  return (s?`<div class="lead"><div class="d">${left||'Today'} <small>${left?`day${left===1?'':'s'} to go`:'is race day'}</small></div><div><h1>${esc(s.race)}</h1><p class="muted">${longDate(s.race_date)} ${yearOf(s.race_date)}${s.confirmed?'':', date to confirm'}.${later?` Next after that: ${esc(later.race)}, ${shortDate(later.race_date)}.`:''}</p><p class="muted">${TODAY<s.training_start?`Training starts ${shortDate(s.training_start)}.`:`Training day ${day(TODAY)-day(s.training_start)+1} of ${day(s.race_date)-day(s.training_start)+1}.`}${goals.length?'':' Race distances to be decided.'}</p>${goals.length?`<p class="muted">${goals.map(r=>`${esc(NAME[r])}: ${esc(s.goals[r])}`).join(' · ')}</p>`:''}</div></div>${ribbon(s)}`
   :'<div class="lead"><div><h1>No race planned</h1><p class="muted">The next one will show up here.</p></div></div>')+
  (any?`<section><header><h2>${y} so far</h2><a class="link small" href="#year/${y}">${y} month by month, records</a></header>${groupFacts(y)}<div class="bar"><h3>Running total</h3>${measureSeg()}</div>${togetherChart(y)}${MEASURES[S.measure].note?`<p class="note">${MEASURES[S.measure].note}</p>`:''}${eachOfUs(y)}</section>`:`<section><header><h2>${y} so far</h2></header><p class="empty"><b>Nothing logged in ${y} yet.</b> Totals and charts start with the first activity.${years().length?` Meanwhile, here is <a class="link" href="#year/${years()[0]}">all of ${years()[0]}</a>.`:''}</p></section>`)+
  `<section><header><h2>This week</h2></header>${weekGrid()}</section>
  ${any?`<section><header><h2>Week by week</h2>${weekSeg()}</header>${weekBars(y)}</section>`:''}
- <section><header><h2>Day by day</h2><span class="muted small">Last 12 months</span></header>${calendar(iso(monday(day(TODAY))-52*7),TODAY)}</section>
- <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${table(recent,false)}</section>
+ <section><header><h2>Day by day</h2><span class="muted small">${y}</span></header>${calendar(y+'-01-01',y+'-12-31')}</section>
+ <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${recent.length?table(recent,false):`<p class="empty">The first activity of ${y} will show up here.</p>`}</section>
  <p class="note">Last sync: ${D.runners.map(r=>`${esc(r.name)} ${r.synced_at?stamp(r.synced_at):'never'}`).join(' · ')}</p>`}
 
 /* ---- Activities ---- */
