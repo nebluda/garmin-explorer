@@ -102,6 +102,7 @@ Migrations run automatically on app start via `init_db()` (called at module impo
 
 **Sync Logic** (`lib/cache.py`):
 
+- Runs every 30 minutes on the server (`server/garmin-sync.timer`)
 - Always fetches from `DATA_START_DATE = "2026-01-01"` (in `lib/config.py`) to today
 - Defensive filter: Only stores activities on or after `DATA_START_DATE`
 - Season and year logic lives in `lib/seasons.py`. Never hard-code a year in a page

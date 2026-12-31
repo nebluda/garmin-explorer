@@ -3,7 +3,7 @@
 ## Summary of Changes
 
 This deployment adds:
-- Daily automatic sync at 3 AM via systemd timer
+- Automatic sync every 30 minutes via systemd timer (`server/garmin-sync.timer`)
 - Last sync timestamps displayed in Dashboard and Stream pages
 - Jan 1, 2026 cutoff - only activities from 2026 onwards are fetched
 - Data cleanup to remove pre-2026 activities
@@ -46,7 +46,7 @@ ssh web-nebluda "cd /opt/garmin-explorer && /usr/local/bin/uv run python scripts
 
 ### Step 3: Install Systemd Timer
 
-Install and enable the daily sync timer:
+Install and enable the sync timer. `./deploy.sh` copies the timer file to the server but does not install it, so repeat this step (with `restart` instead of `start`) whenever `server/garmin-sync.timer` changes:
 
 ```bash
 # Copy service files
@@ -67,7 +67,7 @@ ssh web-nebluda "systemctl list-timers garmin-sync.timer"
 
 Expected output should show:
 - Timer is active and waiting
-- Next trigger time at 03:00:00
+- Next trigger time at the next full or half hour
 
 ---
 
@@ -110,7 +110,7 @@ The bare nebluda.com hostname redirects to www.nebluda.com and preserves the pat
 
 Caddy serves the independent GPX viewer at /routes/ from /srv/nebluda/gpx-viewer. Its static files are separate from the Garmin code and database. The page runs the GPX parser in WebAssembly and opens the swisstopo map around a loaded GPX. Map tiles are requested for the displayed area. Live location uses browser permission and stays on the device.
 
-Cloudflare uses Full (strict) and Caddy renews its public origin certificates. Keep the published Cloudflare IPv4 and IPv6 ranges allowed to reach origin ports 80 and 443. Host port 80 serves redirects and certificate validation. The Garmin services run as the garmin user with a private file-creation mask. Keep manually restored data directories at 0700 and data files at 0600. Connect to the personal Tailscale network before running the SSH and deployment commands. The web-nebluda SSH alias uses the server’s Tailscale address with its existing pinned host key. UFW permits key-based SSH on tailscale0 only. The public dashboard and activity stream are read-only. The daily systemd timer still syncs Garmin accounts. Account management is available from a private Streamlit instance with GARMIN_PUBLIC_READ_ONLY unset.
+Cloudflare uses Full (strict) and Caddy renews its public origin certificates. Keep the published Cloudflare IPv4 and IPv6 ranges allowed to reach origin ports 80 and 443. Host port 80 serves redirects and certificate validation. The Garmin services run as the garmin user with a private file-creation mask. Keep manually restored data directories at 0700 and data files at 0600. Connect to the personal Tailscale network before running the SSH and deployment commands. The web-nebluda SSH alias uses the server’s Tailscale address with its existing pinned host key. UFW permits key-based SSH on tailscale0 only. The public dashboard and activity stream are read-only. The systemd timer still syncs Garmin accounts. Account management is available from a private Streamlit instance with GARMIN_PUBLIC_READ_ONLY unset.
 
 ---
 
@@ -132,10 +132,10 @@ ssh web-nebluda "journalctl -u garmin-sync --since today"
 ssh web-nebluda "systemctl status garmin-sync.timer"
 ```
 
-### After 3 AM - Verify Automatic Run
+### Verify Automatic Runs
 
 ```bash
-ssh web-nebluda "journalctl -u garmin-sync --since '02:55' --until '03:15'"
+ssh web-nebluda "journalctl -u garmin-sync --since '1 hour ago'"
 ```
 
 ---

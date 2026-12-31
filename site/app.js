@@ -175,7 +175,7 @@ function pageNow(){
  ${any?`<section><header><h2>Week by week</h2>${weekSeg()}</header>${weekBars(y)}</section>`:''}
  <section><header><h2>Day by day</h2><span class="muted small">${y}</span></header>${calendar(y+'-01-01',y+'-12-31')}</section>
  <section><header><h2>Recent activities</h2><a class="link small" href="#activities">All activities</a></header>${recent.length?table(recent,false):`<p class="empty">The first activity of ${y} will show up here.</p>`}</section>
- <p class="note">Last sync: ${D.runners.map(r=>`${esc(r.name)} ${r.synced_at?stamp(r.synced_at):'never'}`).join(' · ')}</p>`}
+ <p class="note">Last sync: ${D.runners.map(r=>`${esc(r.name)} ${r.synced_at?stamp(r.synced_at):'never'}`).join(' · ')}. Garmin data is fetched every 30 minutes.</p>`}
 
 /* ---- Activities ---- */
 const COLS=[['start','When',a=>a.start],['who','Who',a=>a.who],['type','Sport',a=>typeName(a.type)],['km','Km',km],['up','Climb',a=>isWater(a)?0:a.up],['effort','Km effort',a=>effortText(a)==='–'?0:effort(a)],['min','Time',minutes],['pace','Pace',a=>isRun(a)&&a.km>=.1?a.min/a.km:Infinity],['cal','Calories',a=>a.cal]];
